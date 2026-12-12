@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local agent tooling, not app code.
+    ".agents/**",
+    ".github/**",
+    ".opencode/**",
+    "graphify-out/**",
+    "coverage/**",
   ]),
 ]);
 
