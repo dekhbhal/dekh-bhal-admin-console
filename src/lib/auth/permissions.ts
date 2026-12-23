@@ -28,6 +28,11 @@ export const PERMISSIONS = [
   "audit:view",
   "audit:view_own",
   "pii:reveal",
+  // Proposed in contract v0.4; role mapping below is a default pending backend confirmation.
+  "incident:view",
+  "incident:log",
+  "incident:suspend",
+  "incident:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -45,10 +50,11 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/specialists", label: "Specialists", permissions: ["specialist:view"] },
   { href: "/users", label: "Users", permissions: ["user:view"] },
   { href: "/bookings", label: "Bookings", permissions: ["booking:view"] },
+  { href: "/incidents", label: "Incidents", permissions: ["incident:view"] },
   { href: "/finance", label: "Finance", permissions: ["finance:view"] },
   { href: "/catalog", label: "Catalog", permissions: ["catalog:view"] },
   { href: "/offers", label: "Offers", permissions: ["offer:view"] },
-  { href: "/approvals", label: "Approvals", permissions: ["refund:approve", "payout:approve", "staff:manage"] },
+  { href: "/approvals", label: "Approvals", permissions: ["refund:approve", "payout:approve", "staff:manage", "specialist:suspend", "refund:request", "payout:request"] },
   { href: "/staff", label: "Staff & roles", permissions: ["staff:manage"] },
   { href: "/audit", label: "Audit log", permissions: ["audit:view", "audit:view_own"] },
 ];
@@ -85,6 +91,7 @@ const BASE_ROLES = {
       "catalog:view", "catalog:manage", "price:manage",
       "offer:view", "offer:manage",
       "audit:view", "pii:reveal",
+      "incident:view", "incident:log", "incident:suspend", "incident:manage",
     ],
   },
   VERIFIER: {
@@ -106,6 +113,7 @@ const BASE_ROLES = {
       "refund:request",
       "catalog:view", "offer:view",
       "audit:view_own",
+      "incident:view", "incident:log",
     ],
   },
   FINANCE: {

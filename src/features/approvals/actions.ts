@@ -4,15 +4,16 @@ import { revalidatePath } from "next/cache";
 import { adminApi } from "@/lib/api/client";
 import { mutationError } from "@/lib/api/action-error";
 import { requireAnyPermission } from "@/lib/auth/require-permission";
+import { APPROVAL_DECIDE_PERMISSIONS } from "./decide-permission";
 
 export type DecisionResult = { error?: string };
 
 export async function decideApproval(
   id: string,
-  decision: "approve" | "reject",
+  decision: "APPROVE" | "REJECT",
   note?: string,
 ): Promise<DecisionResult> {
-  const session = await requireAnyPermission(["refund:approve", "payout:approve", "staff:manage"]);
+  const session = await requireAnyPermission(APPROVAL_DECIDE_PERMISSIONS);
   try {
     await adminApi.decideApproval(session.token, id, decision, note);
     revalidatePath("/approvals");

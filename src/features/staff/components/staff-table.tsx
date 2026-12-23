@@ -8,9 +8,9 @@ import type { components } from "@/lib/api/schema";
 import { formatDateTime } from "@/lib/format";
 import { StaffRowActions } from "./staff-row-actions";
 
-type StaffUser = components["schemas"]["StaffUser"];
-type StaffUserPage = components["schemas"]["StaffUserPage"];
-type Role = components["schemas"]["Role"];
+type StaffUser = components["schemas"]["StaffResponse"];
+type StaffPage = components["schemas"]["StaffPage"];
+type Role = components["schemas"]["RoleResponse"];
 
 const STATUS_VARIANT: Record<StaffUser["status"], "secondary" | "outline" | "destructive"> = {
   ACTIVE: "secondary",
@@ -26,10 +26,9 @@ const baseColumns: ColumnDef<StaffUser, unknown>[] = [
   },
   { accessorKey: "email", header: "Email" },
   {
-    id: "roles",
+    accessorKey: "roles",
     header: "Roles",
-    cell: ({ row }) =>
-      row.original.roles.map((role) => role.roleName ?? role.roleId.slice(0, 8)).join(", ") || "—",
+    cell: ({ row }) => row.original.roles.join(", ") || "—",
   },
   {
     accessorKey: "status",
@@ -39,26 +38,13 @@ const baseColumns: ColumnDef<StaffUser, unknown>[] = [
     ),
   },
   {
-    accessorKey: "mfaEnrolled",
-    header: "MFA",
-    cell: ({ row }) => (row.original.mfaEnrolled ? "Enrolled" : "Not enrolled"),
-  },
-  {
     accessorKey: "lastLoginAt",
     header: "Last sign-in",
     cell: ({ row }) => <span className="tabular">{formatDateTime(row.original.lastLoginAt)}</span>,
   },
 ];
 
-export function StaffTable({
-  page,
-  query,
-  roles,
-}: {
-  page: StaffUserPage;
-  query: { q?: string; status?: string };
-  roles: Role[];
-}) {
+export function StaffTable({ page, roles }: { page: StaffPage; roles: Role[] }) {
   const columns: ColumnDef<StaffUser, unknown>[] = [
     ...baseColumns,
     {
@@ -76,15 +62,14 @@ export function StaffTable({
       pagination={{
         page: page.page,
         pageSize: page.size,
-        totalItems: page.totalItems,
-        totalPages: page.totalPages,
+        totalItems: page.total,
+        totalPages: Math.max(1, Math.ceil(page.total / page.size)),
         basePath: "/staff",
-        query,
       }}
       empty={
         <EmptyState
-          title="No staff accounts to show"
-          description="No account matches these filters. Clear the search or invite someone."
+          title="No staff accounts yet"
+          description="Invite your first staff member to get started."
         />
       }
     />

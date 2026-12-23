@@ -10,7 +10,7 @@ export default async function ConsoleLayout({ children }: { children: ReactNode 
   const session = await getSession();
   if (!session) redirect("/login");
 
-  const roles = [...new Set(session.roles.flatMap((role) => (role.roleName ? [role.roleName] : [])))];
+  const roles = [...new Set(session.roles)];
 
   return (
     <div className="flex min-h-screen flex-col">

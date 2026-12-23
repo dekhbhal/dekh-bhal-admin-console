@@ -3,6 +3,8 @@ import { z } from "zod";
 export type AuthState = {
   error?: string;
   errors?: Record<string, string>;
+  /** Enrollment material returned once by accept-invite. */
+  enrollment?: { secret: string; otpauthUri: string; recoveryCodes: string[] };
 };
 
 export const loginSchema = z.object({
@@ -22,10 +24,6 @@ export const mfaSchema = z.object({
       "Authenticator codes are exactly 6 digits",
     ),
   next: z.string().optional(),
-});
-
-export const mfaCodeSchema = z.object({
-  code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from your authenticator"),
 });
 
 export const inviteSchema = z

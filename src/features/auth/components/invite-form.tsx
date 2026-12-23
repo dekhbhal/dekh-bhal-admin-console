@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -9,6 +11,46 @@ import { acceptInvite } from "../actions";
 
 export function InviteForm({ token }: { token?: string }) {
   const [state, action, pending] = useActionState(acceptInvite, {});
+
+  if (state.enrollment) {
+    return (
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Add Dekh-Bhal Admin to your authenticator app</p>
+          <p className="text-sm text-muted-foreground">Scan this code with your authenticator app:</p>
+          <div
+            role="img"
+            aria-label="Authenticator setup QR code"
+            className="mx-auto w-fit rounded-lg bg-white p-3"
+          >
+            <QRCodeSVG value={state.enrollment.otpauthUri} size={180} />
+          </div>
+          <p className="rounded-md bg-muted/60 px-3 py-2 text-center text-xs">
+            Or enter the setup key manually:{" "}
+            <span className="font-mono">{state.enrollment.secret}</span>{" "}
+            <Badge variant="outline">Shown once</Badge>
+          </p>
+          <p className="break-all text-center text-xs text-muted-foreground">
+            Or open <span className="font-mono">{state.enrollment.otpauthUri}</span>
+          </p>
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Save your recovery codes</p>
+          <p className="text-sm text-muted-foreground">
+            Each code works once and this is the only time they are shown. Store them somewhere safe.
+          </p>
+          <ul className="grid grid-cols-2 gap-1.5 rounded-lg border bg-muted/40 p-3 font-mono text-xs">
+            {state.enrollment.recoveryCodes.map((code) => (
+              <li key={code}>{code}</li>
+            ))}
+          </ul>
+        </div>
+        <Button asChild className="w-full">
+          <Link href="/login">Continue to sign in</Link>
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <form action={action} className="space-y-4">

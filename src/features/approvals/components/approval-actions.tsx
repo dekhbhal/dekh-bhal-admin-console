@@ -2,13 +2,17 @@
 
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import type { components } from "@/lib/api/schema";
 import { decideApproval } from "../actions";
+import type { ApprovalRequest } from "../decide-permission";
 
-type ApprovalRequest = components["schemas"]["ApprovalRequest"];
-
-export function ApprovalActions({ request }: { request: ApprovalRequest }) {
-  if (request.status !== "PENDING" || !request.canDecide) return null;
+export function ApprovalActions({
+  request,
+  canDecide,
+}: {
+  request: ApprovalRequest;
+  canDecide: boolean;
+}) {
+  if (request.status !== "PENDING" || !canDecide) return null;
 
   return (
     <div className="flex flex-wrap gap-1">
@@ -22,7 +26,7 @@ export function ApprovalActions({ request }: { request: ApprovalRequest }) {
         description={request.summary}
         confirmLabel="Approve"
         requireReason={false}
-        onConfirm={(note) => decideApproval(request.id, "approve", note || undefined)}
+        onConfirm={(note) => decideApproval(request.id, "APPROVE", note || undefined)}
       />
       <ConfirmDialog
         trigger={
@@ -34,7 +38,7 @@ export function ApprovalActions({ request }: { request: ApprovalRequest }) {
         description={request.summary}
         confirmLabel="Reject"
         destructive
-        onConfirm={(note) => decideApproval(request.id, "reject", note)}
+        onConfirm={(note) => decideApproval(request.id, "REJECT", note)}
       />
     </div>
   );

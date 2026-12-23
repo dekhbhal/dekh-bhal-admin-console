@@ -13,83 +13,58 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import type { components } from "@/lib/api/schema";
-import { updateStaffRoles, updateStaffStatus } from "../actions";
+import { disableStaff, updateStaffRoles } from "../actions";
 
-type StaffUser = components["schemas"]["StaffUser"];
-type Role = components["schemas"]["Role"];
+type StaffUser = components["schemas"]["StaffResponse"];
+type Role = components["schemas"]["RoleResponse"];
 
 export function StaffRowActions({ staff, roles }: { staff: StaffUser; roles: Role[] }) {
-  const nextStatus = staff.status === "DISABLED" ? "ACTIVE" : "DISABLED";
+  if (staff.status === "DISABLED") {
+    return <span className="text-xs text-muted-foreground">Disabled</span>;
+  }
 
   return (
-    <div className="flex flex-col items-start gap-1">
-      <div className="flex flex-wrap gap-1">
-        <RoleDialog staff={staff} roles={roles} />
-        <ConfirmDialog
-          trigger={
-            <Button variant={nextStatus === "DISABLED" ? "ghost" : "outline"} size="xs">
-              {nextStatus === "DISABLED" ? "Disable" : "Re-enable"}
-            </Button>
-          }
-          title={nextStatus === "DISABLED" ? `Disable ${staff.name}?` : `Re-enable ${staff.name}?`}
-          description={
-            nextStatus === "DISABLED"
-              ? "Existing sessions are revoked at once. The reason is written to the audit log."
-              : "The account can sign in again after re-enabling. The reason is written to the audit log."
-          }
-          confirmLabel={nextStatus === "DISABLED" ? "Disable account" : "Re-enable account"}
-          destructive={nextStatus === "DISABLED"}
-          onConfirm={(reason) => updateStaffStatus(staff.id, nextStatus, reason)}
-        />
-      </div>
+    <div className="flex flex-wrap gap-1">
+      <RoleDialog staff={staff} roles={roles} />
+      <ConfirmDialog
+        trigger={
+          <Button variant="ghost" size="xs">
+            Disable
+          </Button>
+        }
+        title={`Disable ${staff.name}?`}
+        description="Existing sessions are revoked at once. This action is written to the audit log."
+        confirmLabel="Disable account"
+        requireReason={false}
+        destructive
+        onConfirm={() => disableStaff(staff.id)}
+      />
     </div>
   );
 }
 
 function RoleDialog({ staff, roles }: { staff: StaffUser; roles: Role[] }) {
+  const initial = roles.filter((role) => staff.roles.includes(role.name)).map((role) => role.id);
   const [open, setOpen] = useState(false);
-  const [roleId, setRoleId] = useState(staff.roles[0]?.roleId ?? roles[0]?.id ?? "");
-  const [expiresAt, setExpiresAt] = useState("");
-  const [reason, setReason] = useState("");
+  const [selected, setSelected] = useState<string[]>(initial);
   const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
   const [pending, startTransition] = useTransition();
 
-  function reset() {
-    setError(undefined);
-    setNotice(undefined);
-    setReason("");
-    setExpiresAt("");
+  function toggle(roleId: string, checked: boolean) {
+    setSelected((current) => (checked ? [...current, roleId] : current.filter((id) => id !== roleId)));
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (reason.trim().length < 3) {
-      setError("Add a reason of at least 3 characters.");
-      return;
-    }
     setError(undefined);
     startTransition(async () => {
-      const result = await updateStaffRoles(
-        staff.id,
-        roleId,
-        expiresAt ? `${expiresAt}T23:59:59.999Z` : null,
-        reason.trim(),
-      );
+      const result = await updateStaffRoles(staff.id, selected);
       if (result.error) {
         setError(result.error);
         return;
       }
-      if (result.message) {
-        setNotice(result.message);
-        return;
-      }
       setOpen(false);
-      reset();
     });
   }
 
@@ -98,7 +73,10 @@ function RoleDialog({ staff, roles }: { staff: StaffUser; roles: Role[] }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next) reset();
+        if (!next) {
+          setSelected(initial);
+          setError(undefined);
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -110,75 +88,43 @@ function RoleDialog({ staff, roles }: { staff: StaffUser; roles: Role[] }) {
         <DialogHeader>
           <DialogTitle>Change roles</DialogTitle>
           <DialogDescription>
-            Replaces every role for {staff.name}. Granting Super Admin needs a second approver.
+            Replaces every role for {staff.name}. You can only grant permissions you already hold.
           </DialogDescription>
         </DialogHeader>
-
-        {notice ? (
-          <div className="space-y-3">
-            <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
-              {notice}
+        <form className="space-y-3" onSubmit={submit}>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Roles</legend>
+            {roles.map((role) => (
+              <label key={role.id} className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 accent-primary"
+                  checked={selected.includes(role.id)}
+                  onChange={(event) => toggle(role.id, event.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">{role.name}</span>
+                  <span className="block text-xs text-muted-foreground">{role.description}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
             </p>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button">Done</Button>
-              </DialogClose>
-            </DialogFooter>
-          </div>
-        ) : (
-          <form className="space-y-3" onSubmit={submit}>
-            <div className="space-y-1.5">
-              <Label htmlFor={`role-${staff.id}`}>Role</Label>
-              <select
-                id={`role-${staff.id}`}
-                value={roleId}
-                onChange={(event) => setRoleId(event.target.value)}
-                className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                required
-              >
-                {roles.map((role) => (
-                  <option key={role.id} value={role.id}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`expires-${staff.id}`}>Access expires (optional)</Label>
-              <Input
-                id={`expires-${staff.id}`}
-                type="date"
-                value={expiresAt}
-                onChange={(event) => setExpiresAt(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`role-reason-${staff.id}`}>Reason</Label>
-              <Textarea
-                id={`role-reason-${staff.id}`}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Recorded in the audit log"
-                required
-              />
-            </div>
-            {error ? (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            ) : null}
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  Cancel
-                </Button>
-              </DialogClose>
-              <Button type="submit" disabled={pending || reason.trim().length < 3}>
-                {pending ? "Saving…" : "Save role"}
+          ) : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancel
               </Button>
-            </DialogFooter>
-          </form>
-        )}
+            </DialogClose>
+            <Button type="submit" disabled={pending || selected.length === 0}>
+              {pending ? "Saving…" : "Save roles"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

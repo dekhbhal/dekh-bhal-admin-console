@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inviteSchema, loginSchema, mfaCodeSchema, mfaSchema } from "./schemas";
+import { inviteSchema, loginSchema, mfaSchema } from "./schemas";
 
 describe("auth schemas", () => {
   it("rejects an empty password and accepts a normal login", () => {
@@ -13,11 +13,6 @@ describe("auth schemas", () => {
     expect(mfaSchema.safeParse({ code: "RECOVERY-ASHA" }).success).toBe(true);
     expect(mfaSchema.safeParse({ code: "12345" }).success).toBe(false);
     expect(mfaSchema.safeParse({ code: "1234567" }).success).toBe(false);
-  });
-
-  it("requires exactly six digits when confirming enrolment", () => {
-    expect(mfaCodeSchema.safeParse({ code: "123456" }).success).toBe(true);
-    expect(mfaCodeSchema.safeParse({ code: "ABCD-1234" }).success).toBe(false);
   });
 
   it("requires matching invite passwords of at least 12 characters", () => {

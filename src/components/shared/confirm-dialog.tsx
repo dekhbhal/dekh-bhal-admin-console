@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +24,9 @@ type ConfirmDialogProps = {
   confirmLabel?: string;
   requireReason?: boolean;
   destructive?: boolean;
-  onConfirm: (reason: string) => Promise<{ error?: string } | void>;
+  /** Extra form fields rendered above the reason; their values arrive as FormData. */
+  children?: ReactNode;
+  onConfirm: (reason: string, form: FormData) => Promise<{ error?: string } | void>;
 };
 
 export function ConfirmDialog({
@@ -34,27 +36,41 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   requireReason = true,
   destructive = false,
+  children,
   onConfirm,
 }: ConfirmDialogProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
+  // Blocks a second submit in the same tick, before `pending` re-renders the disabled button.
+  const inFlight = useRef(false);
 
   function reset() {
     setReason("");
     setError(undefined);
   }
 
-  function submit() {
+  function submit(form: FormData) {
+    if (inFlight.current) return;
     const trimmed = reason.trim();
     if (requireReason && trimmed.length < MIN_REASON) {
       setError(`Add a reason of at least ${MIN_REASON} characters.`);
       return;
     }
     setError(undefined);
+    inFlight.current = true;
     startTransition(async () => {
-      const result = await onConfirm(trimmed);
+      let result: { error?: string } | void;
+      try {
+        result = await onConfirm(trimmed, form);
+      } catch {
+        inFlight.current = false;
+        // The action itself failed (e.g. backend down before the API call); keep the dialog open.
+        setError("The request could not be sent. The admin API may be unavailable; try again.");
+        return;
+      }
+      inFlight.current = false;
       if (result?.error) {
         setError(result.error);
         return;
@@ -82,9 +98,10 @@ export function ConfirmDialog({
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            submit(new FormData(event.currentTarget));
           }}
         >
+          {children}
           {requireReason ? (
             <div className="space-y-1.5">
               <Label htmlFor="confirm-reason">Reason</Label>

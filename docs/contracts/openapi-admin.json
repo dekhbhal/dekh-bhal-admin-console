@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dekh-Bhal Admin API",
-    "version": "0.1.0-draft",
-    "description": "DRAFT phase 1 contract (staff access, RBAC, audit). Starting point only: the backend owns this file and may propose changes, which must be re-issued and re-approved before the UI relies on them."
+    "version": "0.2.0",
+    "description": "Admin console contract for /admin/v1, covering phase 1 (staff access, RBAC, audit) and phase 2 (verification, catalog, counts). Regenerated from the implementation. This repo owns the file; the separate admin UI repo builds against it."
   },
   "servers": [
     {
@@ -27,6 +27,15 @@
     },
     {
       "name": "audit"
+    },
+    {
+      "name": "metrics"
+    },
+    {
+      "name": "verification"
+    },
+    {
+      "name": "catalog"
     }
   ],
   "paths": {
@@ -35,7 +44,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "Check email and password",
+        "summary": "Check email and password; opens an MFA-pending session",
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -46,14 +56,13 @@
             }
           }
         },
-        "security": [],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "MFA challenge",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MfaChallenge"
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             }
@@ -61,76 +70,15 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          }
-        }
-      }
-    },
-    "/auth/mfa/enroll": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Start authenticator enrollment (first sign-in only)",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MfaEnrollRequest"
-              }
-            }
-          }
-        },
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "OK",
+          "403": {
+            "description": "Account disabled or temporarily locked",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MfaEnrollment"
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          }
-        }
-      }
-    },
-    "/auth/mfa/confirm": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Confirm enrollment with a first code; returns the session and recovery codes",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MfaConfirmRequest"
-              }
-            }
-          }
-        },
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionWithRecovery"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -143,31 +91,41 @@
         "tags": [
           "auth"
         ],
-        "summary": "Verify a code or recovery code; returns the session",
+        "summary": "Verify TOTP or a recovery code and promote the session",
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MfaVerifyRequest"
+                "$ref": "#/components/schemas/MfaRequest"
               }
             }
           }
         },
-        "security": [],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Authenticated staff session",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Session"
+                  "$ref": "#/components/schemas/MfaResponse"
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Account disabled or temporarily locked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -180,10 +138,15 @@
         "tags": [
           "auth"
         ],
-        "summary": "End the session",
+        "summary": "Revoke the current staff session",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "responses": {
           "204": {
-            "description": "Signed out"
+            "description": "Session revoked"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -196,7 +159,8 @@
         "tags": [
           "auth"
         ],
-        "summary": "Set a password from an invite link",
+        "summary": "Set the password and enrol TOTP from a single-use invite",
+        "security": [],
         "requestBody": {
           "required": true,
           "content": {
@@ -207,30 +171,19 @@
             }
           }
         },
-        "security": [],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Credential enrolment material, shown once",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MfaChallenge"
+                  "$ref": "#/components/schemas/AcceptInviteResponse"
                 }
               }
             }
           },
-          "410": {
-            "description": "Invite expired, used or revoked",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "$ref": "#/components/responses/Unprocessable"
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -240,20 +193,28 @@
         "tags": [
           "auth"
         ],
-        "summary": "Current staff member and effective permissions",
+        "summary": "Caller identity, roles and effective permissions",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Current staff principal",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Me"
+                  "$ref": "#/components/schemas/MeResponse"
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -263,82 +224,45 @@
         "tags": [
           "staff"
         ],
-        "summary": "List staff",
+        "summary": "List staff users, newest first",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "required": false,
+            "description": "Zero-based page index.",
             "schema": {
               "type": "integer",
               "minimum": 0,
               "default": 0
-            },
-            "description": "Zero-based page index"
+            }
           },
           {
             "name": "size",
             "in": "query",
             "required": false,
+            "description": "Page size.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            },
-            "description": ""
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "field,asc|desc"
-          },
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": ""
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "enum": [
-                "ACTIVE",
-                "DISABLED",
-                "INVITED"
-              ]
-            },
-            "description": ""
-          },
-          {
-            "name": "roleId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": ""
+              "maximum": 200,
+              "default": 20
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Staff page",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StaffUserPage"
+                  "$ref": "#/components/schemas/StaffPage"
                 }
               }
             }
@@ -348,137 +272,51 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
-          }
-        }
-      }
-    },
-    "/staff/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      ],
-      "get": {
-        "tags": [
-          "staff"
-        ],
-        "summary": "Staff member",
-        "x-required-permission": "staff:manage",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StaffUser"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "staff"
-        ],
-        "summary": "Disable or re-enable an account. Disabling revokes sessions at once.",
-        "x-required-permission": "staff:manage",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StaffStatusRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StaffUser"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
           }
         }
       }
     },
     "/staff/{id}/roles": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      ],
       "put": {
         "tags": [
           "staff"
         ],
-        "summary": "Replace role assignments. Granting SUPER_ADMIN returns 202 with an approval request.",
+        "summary": "Replace a staff user's roles",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target staff id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetRolesRequest"
+                "$ref": "#/components/schemas/AssignRolesRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Updated staff user",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StaffUser"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Waiting for a second Super Admin",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequest"
+                  "$ref": "#/components/schemas/StaffResponse"
                 }
               }
             }
@@ -492,8 +330,58 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/staff/{id}": {
+      "delete": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Disable a staff user and revoke their sessions",
+        "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Target staff id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disabled staff user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         }
       }
@@ -503,17 +391,22 @@
         "tags": [
           "staff"
         ],
-        "summary": "Roles and their permissions",
+        "summary": "List roles and their permissions",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Roles",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Role"
+                    "$ref": "#/components/schemas/RoleResponse"
                   }
                 }
               }
@@ -535,58 +428,53 @@
         ],
         "summary": "List invites",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "required": false,
+            "description": "Zero-based page index.",
             "schema": {
               "type": "integer",
               "minimum": 0,
               "default": 0
-            },
-            "description": "Zero-based page index"
+            }
           },
           {
             "name": "size",
             "in": "query",
             "required": false,
+            "description": "Page size.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            },
-            "description": ""
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "field,asc|desc"
+              "maximum": 200,
+              "default": 20
+            }
           },
           {
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "Optional status filter.",
             "schema": {
               "type": "string",
               "enum": [
                 "PENDING",
                 "ACCEPTED",
-                "EXPIRED",
                 "REVOKED"
               ]
-            },
-            "description": ""
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Invite page",
             "content": {
               "application/json": {
                 "schema": {
@@ -607,35 +495,30 @@
         "tags": [
           "staff"
         ],
-        "summary": "Invite a staff member by email",
+        "summary": "Invite a staff user",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateInviteRequest"
+                "$ref": "#/components/schemas/InviteRequest"
               }
             }
           }
         },
         "responses": {
           "201": {
-            "description": "Created",
+            "description": "Invite created; the token is returned once",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Invite"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Invite includes SUPER_ADMIN; waiting for approval",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequest"
+                  "$ref": "#/components/schemas/InviteResponse"
                 }
               }
             }
@@ -655,27 +538,33 @@
         }
       }
     },
-    "/invites/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      ],
-      "delete": {
+    "/invites/{id}/revoke": {
+      "post": {
         "tags": [
           "staff"
         ],
         "summary": "Revoke a pending invite",
         "x-required-permission": "staff:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Invite id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "204": {
-            "description": "Revoked"
+            "description": "Invite revoked"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
@@ -685,6 +574,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
           }
         }
       }
@@ -694,134 +586,154 @@
         "tags": [
           "approvals"
         ],
-        "summary": "Approval requests visible to the caller",
-        "x-required-permissions-any": [
-          "staff:manage",
-          "refund:approve",
-          "payout:approve"
+        "summary": "List approval requests, oldest first",
+        "security": [
+          {
+            "staffSession": []
+          }
         ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "required": false,
+            "description": "Zero-based page index.",
             "schema": {
               "type": "integer",
               "minimum": 0,
               "default": 0
-            },
-            "description": "Zero-based page index"
+            }
           },
           {
             "name": "size",
             "in": "query",
             "required": false,
+            "description": "Page size.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            },
-            "description": ""
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "field,asc|desc"
+              "maximum": 200,
+              "default": 20
+            }
           },
           {
             "name": "status",
             "in": "query",
             "required": false,
+            "description": "Status filter.",
             "schema": {
               "type": "string",
               "enum": [
                 "PENDING",
                 "APPROVED",
-                "REJECTED",
-                "CANCELLED"
-              ]
-            },
-            "description": ""
+                "REJECTED"
+              ],
+              "default": "PENDING"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalPage"
+                }
+              }
+            }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Create an approval request",
+        "security": [
           {
-            "name": "type",
-            "in": "query",
-            "required": false,
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Approval request created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/approvals/{id}/decision": {
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Approve or reject an approval request; self-approval is rejected",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Approval id.",
             "schema": {
               "type": "string",
-              "enum": [
-                "SUPER_ADMIN_GRANT",
-                "REFUND",
-                "PAYOUT"
-              ]
-            },
-            "description": ""
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequestPage"
-                }
-              }
+              "format": "uuid"
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           }
-        }
-      }
-    },
-    "/approvals/{id}/approve": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      ],
-      "post": {
-        "tags": [
-          "approvals"
-        ],
-        "summary": "Approve. The requester cannot approve their own request.",
-        "x-required-permissions-any": [
-          "staff:manage",
-          "refund:approve",
-          "payout:approve"
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionRequest"
+                "$ref": "#/components/schemas/ApprovalDecisionRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Decided approval request",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequest"
+                  "$ref": "#/components/schemas/ApprovalResponse"
                 }
               }
             }
@@ -835,66 +747,8 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          }
-        }
-      }
-    },
-    "/approvals/{id}/reject": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string",
-            "format": "uuid"
-          }
-        }
-      ],
-      "post": {
-        "tags": [
-          "approvals"
-        ],
-        "summary": "Reject with a note",
-        "x-required-permissions-any": [
-          "staff:manage",
-          "refund:approve",
-          "payout:approve"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RejectRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequest"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
           }
         }
       }
@@ -904,109 +758,1185 @@
         "tags": [
           "audit"
         ],
-        "summary": "Audit log. Callers with only audit:view_own always get their own actions, whatever filters they send.",
-        "x-required-permissions-any": [
-          "audit:view",
-          "audit:view_own"
+        "summary": "Search the append-only audit log",
+        "x-required-permission": "audit:view or audit:view_own",
+        "security": [
+          {
+            "staffSession": []
+          }
         ],
         "parameters": [
           {
             "name": "page",
             "in": "query",
             "required": false,
+            "description": "Zero-based page index.",
             "schema": {
               "type": "integer",
               "minimum": 0,
               "default": 0
-            },
-            "description": "Zero-based page index"
+            }
           },
           {
             "name": "size",
             "in": "query",
             "required": false,
+            "description": "Page size.",
             "schema": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100,
-              "default": 25
-            },
-            "description": ""
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": "field,asc|desc"
-          },
-          {
-            "name": "actorId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": ""
+              "maximum": 200,
+              "default": 50
+            }
           },
           {
             "name": "entityType",
             "in": "query",
             "required": false,
+            "description": "Exact entity type.",
             "schema": {
               "type": "string"
-            },
-            "description": ""
-          },
-          {
-            "name": "entityId",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string"
-            },
-            "description": ""
+            }
           },
           {
             "name": "action",
             "in": "query",
             "required": false,
+            "description": "Exact action.",
             "schema": {
               "type": "string"
-            },
-            "description": ""
+            }
+          },
+          {
+            "name": "actorStaffId",
+            "in": "query",
+            "required": false,
+            "description": "Filter by actor.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           },
           {
             "name": "from",
             "in": "query",
             "required": false,
+            "description": "Inclusive lower bound.",
             "schema": {
               "type": "string",
               "format": "date-time"
-            },
-            "description": ""
+            }
           },
           {
             "name": "to",
             "in": "query",
             "required": false,
+            "description": "Inclusive upper bound.",
             "schema": {
               "type": "string",
               "format": "date-time"
-            },
-            "description": ""
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Audit page",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuditRecordPage"
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/metrics/summary": {
+      "get": {
+        "tags": [
+          "metrics"
+        ],
+        "summary": "Counts filtered by the caller's metrics:* permissions",
+        "x-required-permission": "dashboard:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metrics summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/verification/queue": {
+      "get": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Pending cases, oldest first",
+        "x-required-permission": "verification:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "Zero-based page index.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "Page size.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 20
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "description": "Only specialists approved in this category.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "required": false,
+            "description": "Only documents of this tier.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "claimedBy",
+            "in": "query",
+            "required": false,
+            "description": "Only cases claimed by this staff user.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verification queue page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/verification/cases/{specialistId}": {
+      "get": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "One specialist's verification case and documents",
+        "x-required-permission": "verification:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "specialistId",
+            "in": "path",
+            "required": true,
+            "description": "Specialist user id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/verification/cases/{specialistId}/claim": {
+      "post": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Claim a case with a timed lock",
+        "x-required-permission": "verification:decide",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "specialistId",
+            "in": "path",
+            "required": true,
+            "description": "Specialist user id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Claim",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/verification/documents/{documentId}/files": {
+      "get": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Short-lived signed URLs for a document's files; each view is audited",
+        "x-required-permission": "verification:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "description": "Document id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Files",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CaseFile"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/verification/documents/{documentId}/decision": {
+      "post": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Approve or reject one document; stale version returns 409",
+        "x-required-permission": "verification:decide",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "description": "Document id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Decision recorded; eligibility recalculated"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/verification/specialists/{specialistId}/suspend": {
+      "post": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Suspend a specialist override; reason is mandatory",
+        "x-required-permission": "specialist:suspend",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "specialistId",
+            "in": "path",
+            "required": true,
+            "description": "Specialist user id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Specialist suspended"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/verification/specialists/{specialistId}/reinstate": {
+      "post": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Lift a suspension override; reason is mandatory",
+        "x-required-permission": "specialist:suspend",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "specialistId",
+            "in": "path",
+            "required": true,
+            "description": "Specialist user id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Specialist reinstated; derived rules still apply"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/verification/document-requirements/{categoryId}": {
+      "get": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Required documents and validity for a category",
+        "x-required-permission": "verification:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "description": "Category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "verification"
+        ],
+        "summary": "Replace required documents and validity for a category",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "description": "Category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequirementItem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/categories": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "List categories with sub-categories and current prices",
+        "x-required-permission": "catalog:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Categories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryResponse"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Create a category",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Category created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/categories/{id}": {
+      "put": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Update a category",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Category updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/categories/{id}/activate": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Activate a category",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/catalog/categories/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Deactivate a category (never delete)",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Category deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/catalog/categories/{categoryId}/subcategories": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Create a sub-category; cannot start active without a price",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "categoryId",
+            "in": "path",
+            "required": true,
+            "description": "Parent category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sub-category created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubCategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/subcategories/{id}": {
+      "put": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Update a sub-category; activation requires a current price",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sub-category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sub-category updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubCategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/subcategories/{id}/activate": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Activate a sub-category; requires a current price",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sub-category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sub-category updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubCategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/subcategories/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Deactivate a sub-category (never delete)",
+        "x-required-permission": "catalog:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sub-category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sub-category updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubCategoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      }
+    },
+    "/catalog/subcategories/{id}/prices": {
+      "post": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Append a price to a sub-category's history",
+        "x-required-permission": "price:manage",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sub-category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Price appended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Price history, newest first",
+        "x-required-permission": "catalog:view",
+        "security": [
+          {
+            "staffSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Sub-category id.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Price history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PriceResponse"
+                  }
                 }
               }
             }
@@ -1026,88 +1956,45 @@
       "staffSession": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Opaque staff session token. Sent only by the Next.js server."
+        "description": "Opaque staff session token, stored server-side and hashed. Public user JWTs are rejected here."
       }
     },
     "schemas": {
-      "Permission": {
-        "type": "string",
-        "enum": [
-          "dashboard:view",
-          "metrics:counts",
-          "metrics:verification",
-          "metrics:bookings",
-          "metrics:money",
-          "verification:view",
-          "verification:decide",
-          "specialist:view",
-          "specialist:suspend",
-          "specialist:suspend_request",
-          "user:view",
-          "user:manage",
-          "booking:view",
-          "booking:assign",
-          "booking:manage",
-          "finance:view",
-          "refund:request",
-          "refund:approve",
-          "payout:request",
-          "payout:approve",
-          "catalog:view",
-          "catalog:manage",
-          "price:manage",
-          "offer:view",
-          "offer:manage",
-          "staff:manage",
-          "audit:view",
-          "audit:view_own",
-          "pii:reveal"
-        ]
-      },
       "Problem": {
         "type": "object",
-        "description": "RFC 7807 problem details, as produced by Spring ProblemDetail.",
+        "description": "RFC 7807 problem details produced by the shared error handler.",
         "required": [
           "status",
           "code",
           "title"
         ],
         "properties": {
-          "status": {
-            "type": "integer"
-          },
-          "code": {
+          "type": {
             "type": "string",
-            "description": "Stable machine-readable code, e.g. MFA_REQUIRED, STALE_VERSION, SELF_APPROVAL, LAST_SUPER_ADMIN."
+            "format": "uri"
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "description": "Stable machine-readable ErrorCode name."
+          },
+          "status": {
+            "type": "integer"
           },
           "detail": {
             "type": "string"
           },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable code, e.g. STAFF_LOCKED, SELF_APPROVAL_FORBIDDEN, DOCUMENT_VERSION_CONFLICT."
+          },
           "traceId": {
             "type": "string"
-          },
-          "fieldErrors": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "field",
-                "message"
-              ],
-              "properties": {
-                "field": {
-                  "type": "string"
-                },
-                "message": {
-                  "type": "string"
-                }
-              }
-            }
           }
         }
+      },
+      "Permission": {
+        "type": "string",
+        "description": "Permission name exactly as listed in AGENTS.md, e.g. verification:decide."
       },
       "LoginRequest": {
         "type": "object",
@@ -1126,216 +2013,53 @@
           }
         }
       },
-      "MfaChallenge": {
+      "LoginResponse": {
         "type": "object",
         "required": [
-          "mfaToken",
-          "mfaEnrollmentRequired",
-          "mfaTokenExpiresAt"
+          "mfaRequired",
+          "challengeToken",
+          "expiresInSeconds"
         ],
         "properties": {
-          "mfaToken": {
-            "type": "string",
-            "description": "Short-lived, single-purpose token. Not a session."
+          "mfaRequired": {
+            "type": "boolean",
+            "description": "Always true in this build: the password step only creates an MFA-pending session."
           },
-          "mfaEnrollmentRequired": {
-            "type": "boolean"
-          },
-          "mfaTokenExpiresAt": {
+          "challengeToken": {
             "type": "string",
-            "format": "date-time"
+            "description": "Opaque, short-lived token passed to POST /auth/mfa. Not a session."
+          },
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
-      "MfaEnrollRequest": {
+      "MfaRequest": {
         "type": "object",
         "required": [
-          "mfaToken"
-        ],
-        "properties": {
-          "mfaToken": {
-            "type": "string"
-          }
-        }
-      },
-      "MfaEnrollment": {
-        "type": "object",
-        "required": [
-          "otpauthUri",
-          "secret"
-        ],
-        "properties": {
-          "otpauthUri": {
-            "type": "string"
-          },
-          "secret": {
-            "type": "string",
-            "description": "Base32, shown once for manual entry."
-          }
-        }
-      },
-      "MfaConfirmRequest": {
-        "type": "object",
-        "required": [
-          "mfaToken",
+          "token",
           "code"
         ],
         "properties": {
-          "mfaToken": {
-            "type": "string"
+          "token": {
+            "type": "string",
+            "description": "challengeToken returned by POST /auth/login."
           },
           "code": {
             "type": "string",
-            "pattern": "^[0-9]{6}$"
+            "description": "A 6-digit TOTP code, or a one-time recovery code."
           }
         }
       },
-      "MfaVerifyRequest": {
-        "type": "object",
-        "required": [
-          "mfaToken"
-        ],
-        "description": "Provide exactly one of code or recoveryCode.",
-        "properties": {
-          "mfaToken": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "pattern": "^[0-9]{6}$"
-          },
-          "recoveryCode": {
-            "type": "string"
-          }
-        }
-      },
-      "Session": {
-        "type": "object",
-        "required": [
-          "sessionToken",
-          "idleExpiresAt",
-          "absoluteExpiresAt"
-        ],
-        "properties": {
-          "sessionToken": {
-            "type": "string",
-            "description": "Opaque. The UI server stores it in an httpOnly cookie and never sends it to browser JavaScript."
-          },
-          "idleExpiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "absoluteExpiresAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "SessionWithRecovery": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Session"
-          },
-          {
-            "type": "object",
-            "required": [
-              "recoveryCodes"
-            ],
-            "properties": {
-              "recoveryCodes": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Shown once, only on first enrollment."
-              }
-            }
-          }
-        ]
-      },
-      "AcceptInviteRequest": {
-        "type": "object",
-        "required": [
-          "inviteToken",
-          "password"
-        ],
-        "properties": {
-          "inviteToken": {
-            "type": "string"
-          },
-          "password": {
-            "type": "string",
-            "format": "password",
-            "minLength": 12
-          }
-        }
-      },
-      "RoleAssignment": {
-        "type": "object",
-        "required": [
-          "roleId"
-        ],
-        "properties": {
-          "roleId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "roleName": {
-            "type": "string",
-            "readOnly": true
-          },
-          "expiresAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "Role": {
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "permissions"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string",
-            "examples": [
-              "SUPER_ADMIN",
-              "OPS_MANAGER",
-              "VERIFIER",
-              "SUPPORT",
-              "FINANCE",
-              "VIEWER"
-            ]
-          },
-          "description": {
-            "type": "string"
-          },
-          "permissions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Permission"
-            }
-          }
-        }
-      },
-      "Me": {
+      "MeResponse": {
         "type": "object",
         "required": [
           "id",
           "email",
           "name",
           "roles",
-          "permissions",
-          "session"
+          "permissions"
         ],
         "properties": {
           "id": {
@@ -1352,22 +2076,80 @@
           "roles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
-            }
+              "type": "string"
+            },
+            "description": "Effective role names (expired assignments excluded)."
           },
           "permissions": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Permission"
             },
-            "description": "Effective permissions right now, expired role assignments excluded."
-          },
-          "session": {
-            "$ref": "#/components/schemas/Session"
+            "description": "Effective permissions (expired assignments excluded)."
           }
         }
       },
-      "StaffUser": {
+      "MfaResponse": {
+        "type": "object",
+        "required": [
+          "token",
+          "me"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Opaque staff session token. Send as Authorization: Bearer."
+          },
+          "me": {
+            "$ref": "#/components/schemas/MeResponse"
+          }
+        }
+      },
+      "AcceptInviteRequest": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Single-use invite token from the invitation."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 12,
+            "maxLength": 128
+          }
+        }
+      },
+      "AcceptInviteResponse": {
+        "type": "object",
+        "required": [
+          "totpSecret",
+          "otpauthUri",
+          "recoveryCodes"
+        ],
+        "properties": {
+          "totpSecret": {
+            "type": "string",
+            "description": "Base32 TOTP secret, shown once."
+          },
+          "otpauthUri": {
+            "type": "string",
+            "description": "otpauth:// URI for authenticator apps, shown once."
+          },
+          "recoveryCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ten one-time recovery codes, shown once."
+          }
+        }
+      },
+      "StaffResponse": {
         "type": "object",
         "required": [
           "id",
@@ -1392,19 +2174,17 @@
           "status": {
             "type": "string",
             "enum": [
+              "INVITED",
               "ACTIVE",
-              "DISABLED",
-              "INVITED"
+              "DISABLED"
             ]
-          },
-          "mfaEnrolled": {
-            "type": "boolean"
           },
           "roles": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
-            }
+              "type": "string"
+            },
+            "description": "Effective role names."
           },
           "lastLoginAt": {
             "type": [
@@ -1419,54 +2199,119 @@
           }
         }
       },
-      "StaffStatusRequest": {
+      "StaffPage": {
         "type": "object",
         "required": [
-          "status",
-          "reason"
+          "items",
+          "total",
+          "page",
+          "size"
         ],
         "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ACTIVE",
-              "DISABLED"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3
-          }
-        }
-      },
-      "SetRolesRequest": {
-        "type": "object",
-        "required": [
-          "assignments",
-          "reason"
-        ],
-        "properties": {
-          "assignments": {
+          "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
+              "$ref": "#/components/schemas/StaffResponse"
             }
           },
-          "reason": {
-            "type": "string",
-            "minLength": 3
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
           }
         }
       },
-      "Invite": {
+      "AssignRolesRequest": {
+        "type": "object",
+        "required": [
+          "roleIds"
+        ],
+        "properties": {
+          "roleIds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replaces the target's roles. Caller must already hold every permission granted by them."
+          }
+        }
+      },
+      "RoleResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "permissions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN",
+              "OPS_MANAGER",
+              "VERIFIER",
+              "SUPPORT",
+              "FINANCE",
+              "VIEWER"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            }
+          }
+        }
+      },
+      "InviteRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "name",
+          "roleIds"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "roleIds": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "InviteResponse": {
         "type": "object",
         "required": [
           "id",
           "email",
-          "name",
-          "roles",
+          "status",
           "expiresAt",
-          "status"
+          "token"
         ],
         "properties": {
           "id": {
@@ -1477,59 +2322,140 @@
             "type": "string",
             "format": "email"
           },
-          "name": {
-            "type": "string"
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
-            }
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "ACCEPTED",
+              "REVOKED"
+            ]
           },
           "expiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "token": {
+            "type": "string",
+            "description": "Single-use invite token. Returned once, at creation."
+          }
+        }
+      },
+      "InviteSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "status",
+          "expiresAt",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
           },
           "status": {
             "type": "string",
             "enum": [
               "PENDING",
               "ACCEPTED",
-              "EXPIRED",
               "REVOKED"
             ]
           },
-          "invitedBy": {
+          "expiresAt": {
             "type": "string",
-            "format": "uuid"
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
-      "CreateInviteRequest": {
+      "InvitePage": {
         "type": "object",
         "required": [
-          "email",
-          "name",
-          "roles"
+          "items",
+          "total",
+          "page",
+          "size"
         ],
         "properties": {
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "name": {
-            "type": "string"
-          },
-          "roles": {
+          "items": {
             "type": "array",
-            "minItems": 1,
             "items": {
-              "$ref": "#/components/schemas/RoleAssignment"
+              "$ref": "#/components/schemas/InviteSummary"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
           }
         }
       },
-      "ApprovalRequest": {
+      "ApprovalCreateRequest": {
+        "type": "object",
+        "required": [
+          "type",
+          "summary",
+          "subject",
+          "reason"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "SUPER_ADMIN_GRANT",
+              "SPECIALIST_SUSPENSION",
+              "REFUND",
+              "PAYOUT"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "subject": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Type-specific context. SUPER_ADMIN_GRANT: {staffId}. SPECIALIST_SUSPENSION: {specialistId}."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "ApprovalDecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "ApprovalResponse": {
         "type": "object",
         "required": [
           "id",
@@ -1537,7 +2463,8 @@
           "status",
           "requestedBy",
           "requestedAt",
-          "summary"
+          "summary",
+          "reason"
         ],
         "properties": {
           "id": {
@@ -1548,6 +2475,7 @@
             "type": "string",
             "enum": [
               "SUPER_ADMIN_GRANT",
+              "SPECIALIST_SUSPENSION",
               "REFUND",
               "PAYOUT"
             ]
@@ -1557,26 +2485,23 @@
             "enum": [
               "PENDING",
               "APPROVED",
-              "REJECTED",
-              "CANCELLED"
+              "REJECTED"
             ]
           },
           "requestedBy": {
-            "$ref": "#/components/schemas/StaffRef"
+            "type": "string",
+            "format": "uuid"
           },
           "requestedAt": {
             "type": "string",
             "format": "date-time"
           },
           "decidedBy": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/StaffRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
           "decidedAt": {
             "type": [
@@ -1584,6 +2509,9 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "summary": {
+            "type": "string"
           },
           "reason": {
             "type": "string"
@@ -1593,94 +2521,87 @@
               "string",
               "null"
             ]
-          },
-          "summary": {
-            "type": "string",
-            "description": "Human-readable one-liner."
-          },
-          "subject": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Type-specific context (staff user and roles, or booking and amount in later phases)."
-          },
-          "canDecide": {
-            "type": "boolean",
-            "description": "False for the requester and for callers lacking the approving permission."
           }
         }
       },
-      "StaffRef": {
+      "ApprovalPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          }
+        }
+      },
+      "AuditResponse": {
         "type": "object",
         "required": [
           "id",
-          "name"
-        ],
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          }
-        }
-      },
-      "DecisionRequest": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string"
-          }
-        }
-      },
-      "RejectRequest": {
-        "type": "object",
-        "required": [
-          "note"
-        ],
-        "properties": {
-          "note": {
-            "type": "string",
-            "minLength": 3
-          }
-        }
-      },
-      "AuditRecord": {
-        "type": "object",
-        "required": [
-          "id",
-          "at",
-          "actor",
-          "action",
           "entityType",
-          "entityId"
+          "action",
+          "createdAt"
         ],
         "properties": {
           "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "actor": {
-            "$ref": "#/components/schemas/StaffRef"
-          },
-          "action": {
-            "type": "string",
-            "examples": [
-              "staff.role.set",
-              "staff.disable",
-              "invite.create",
-              "approval.approve"
-            ]
+            "type": "integer",
+            "format": "int64"
           },
           "entityType": {
             "type": "string"
           },
           "entityId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actorStaffId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "action": {
             "type": "string"
+          },
+          "previousStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "type": [
@@ -1688,150 +2609,732 @@
               "null"
             ]
           },
-          "before": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AuditPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditResponse"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "size": {
+            "type": "integer"
+          }
+        }
+      },
+      "MetricsSummary": {
+        "type": "object",
+        "description": "Each group is present only when the caller holds the matching metrics:* permission.",
+        "properties": {
+          "specialistsByState": {
             "type": [
               "object",
               "null"
             ],
-            "additionalProperties": true
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "metrics:counts"
           },
-          "after": {
+          "usersByStatus": {
             "type": [
               "object",
               "null"
             ],
-            "additionalProperties": true
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "metrics:counts"
+          },
+          "staffByRole": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "metrics:counts"
+          },
+          "verificationBacklog": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "metrics:verification"
+          },
+          "oldestPendingAgeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "metrics:verification"
+          },
+          "documentsExpiringIn30Days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "metrics:verification"
           }
         }
       },
-      "StaffUserPage": {
+      "QueueItem": {
+        "type": "object",
+        "required": [
+          "specialistId",
+          "oldestPendingAt",
+          "pendingCount",
+          "claimExpired"
+        ],
+        "properties": {
+          "specialistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "oldestPendingAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "claimedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "claimExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "claimExpired": {
+            "type": "boolean",
+            "description": "True when another verifier's claim lapsed and the case is claimable."
+          }
+        }
+      },
+      "QueuePage": {
         "type": "object",
         "required": [
           "items",
+          "total",
           "page",
-          "size",
-          "totalItems",
-          "totalPages"
+          "size"
         ],
         "properties": {
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StaffUser"
+              "$ref": "#/components/schemas/QueueItem"
             }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           },
           "page": {
             "type": "integer"
           },
           "size": {
             "type": "integer"
-          },
-          "totalItems": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "totalPages": {
-            "type": "integer"
           }
         }
       },
-      "InvitePage": {
+      "CaseFile": {
         "type": "object",
         "required": [
-          "items",
-          "page",
-          "size",
-          "totalItems",
-          "totalPages"
+          "id",
+          "side",
+          "mimeType",
+          "scanStatus",
+          "viewUrl"
         ],
         "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Invite"
-            }
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          "page": {
-            "type": "integer"
+          "side": {
+            "type": "string"
           },
-          "size": {
-            "type": "integer"
+          "mimeType": {
+            "type": "string"
           },
-          "totalItems": {
-            "type": "integer",
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
-          "totalPages": {
-            "type": "integer"
+          "scanStatus": {
+            "type": "string"
+          },
+          "viewUrl": {
+            "type": "string",
+            "description": "Short-lived signed URL (about two minutes)."
           }
         }
       },
-      "ApprovalRequestPage": {
+      "CaseDocument": {
         "type": "object",
         "required": [
-          "items",
-          "page",
-          "size",
-          "totalItems",
-          "totalPages"
+          "id",
+          "docTypeCode",
+          "docTypeName",
+          "tier",
+          "status",
+          "current",
+          "version"
         ],
         "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApprovalRequest"
-            }
+          "id": {
+            "type": "string",
+            "format": "uuid"
           },
-          "page": {
+          "docTypeCode": {
+            "type": "string"
+          },
+          "docTypeName": {
+            "type": "string"
+          },
+          "tier": {
             "type": "integer"
           },
-          "size": {
-            "type": "integer"
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last four characters only; the full number is never returned."
           },
-          "totalItems": {
+          "issuedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "expiryDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "version": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Send this back on the decision; a mismatch returns 409."
           },
-          "totalPages": {
-            "type": "integer"
+          "rejectionReasonCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "BLURRED",
+              "EXPIRED",
+              "NAME_MISMATCH",
+              "WRONG_TYPE",
+              null
+            ]
+          },
+          "rejectionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
-      "AuditRecordPage": {
+      "CaseResponse": {
         "type": "object",
         "required": [
-          "items",
-          "page",
-          "size",
-          "totalItems",
-          "totalPages"
+          "specialistId",
+          "specialistName",
+          "onboardingStatus",
+          "documents"
         ],
         "properties": {
+          "specialistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "specialistName": {
+            "type": "string"
+          },
+          "onboardingStatus": {
+            "type": "string"
+          },
+          "claimedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "claimedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "claimExpiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseDocument"
+            }
+          }
+        }
+      },
+      "ClaimResponse": {
+        "type": "object",
+        "required": [
+          "specialistId",
+          "claimedBy",
+          "claimExpiresAt"
+        ],
+        "properties": {
+          "specialistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "claimedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "claimExpiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DocumentDecisionRequest": {
+        "type": "object",
+        "required": [
+          "decision",
+          "version"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ]
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "BLURRED",
+              "EXPIRED",
+              "NAME_MISMATCH",
+              "WRONG_TYPE"
+            ],
+            "description": "Required when decision is REJECT."
+          },
+          "note": {
+            "type": "string",
+            "description": "Optional note to the specialist."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Version from CaseDocument."
+          }
+        }
+      },
+      "SuspendRequest": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "RequirementItem": {
+        "type": "object",
+        "required": [
+          "docTypeId",
+          "mandatory"
+        ],
+        "properties": {
+          "docTypeId": {
+            "type": "integer"
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "validityMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
+      "RequirementsResponse": {
+        "type": "object",
+        "required": [
+          "categoryId",
+          "items"
+        ],
+        "properties": {
+          "categoryId": {
+            "type": "integer"
+          },
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AuditRecord"
+              "$ref": "#/components/schemas/RequirementItem"
             }
+          }
+        }
+      },
+      "CategoryRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 40
           },
-          "page": {
-            "type": "integer"
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Unique within the whole catalog, case-insensitive."
           },
-          "size": {
-            "type": "integer"
+          "requiresLicense": {
+            "type": "boolean"
           },
-          "totalItems": {
-            "type": "integer",
+          "basePricePaise": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
-          "totalPages": {
+          "priceUnit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 20
+          },
+          "displayOrder": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          }
+        }
+      },
+      "SubCategoryRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Unique within its parent category, case-insensitive."
+          },
+          "displayOrder": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Creating or activating as active requires a current price."
+          }
+        }
+      },
+      "PriceRequest": {
+        "type": "object",
+        "required": [
+          "amount",
+          "currency",
+          "unit",
+          "commissionPercent",
+          "effectiveFrom"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "description": "Decimal string, greater than zero."
+          },
+          "currency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "HOUR",
+              "VISIT",
+              "SHIFT"
+            ]
+          },
+          "commissionPercent": {
+            "type": "string",
+            "description": "Decimal string between 0 and 100."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must be later than the newest existing price start; history is append-only."
+          }
+        }
+      },
+      "PriceResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "amount",
+          "currency",
+          "unit",
+          "commissionPercent",
+          "effectiveFrom",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "HOUR",
+              "VISIT",
+              "SHIFT"
+            ]
+          },
+          "commissionPercent": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubCategoryResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "categoryId",
+          "code",
+          "name",
+          "active"
+        ],
+        "properties": {
+          "id": {
             "type": "integer"
+          },
+          "categoryId": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currentPrice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PriceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "requiresLicense",
+          "active",
+          "subCategories"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requiresLicense": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subCategories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubCategoryResponse"
+            }
           }
         }
       }
     },
     "responses": {
       "Unauthorized": {
-        "description": "Missing, expired or invalid credentials or session",
+        "description": "Missing, expired, revoked or invalid staff session",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1851,7 +3354,7 @@
         }
       },
       "NotFound": {
-        "description": "No such record (also returned instead of 403 when existence must not leak)",
+        "description": "No such record",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1861,7 +3364,7 @@
         }
       },
       "Conflict": {
-        "description": "State conflict: stale version, self-approval, last Super Admin, already decided",
+        "description": "State conflict: stale document version, claimed by another verifier, duplicate name, price overlap, invite no longer pending",
         "content": {
           "application/problem+json": {
             "schema": {
@@ -1871,7 +3374,7 @@
         }
       },
       "Unprocessable": {
-        "description": "Validation failed; see fieldErrors",
+        "description": "Validation or separation-of-duties rule failed (self-approval, self-role-edit, privilege escalation, last Super Admin, missing reason, no price)",
         "content": {
           "application/problem+json": {
             "schema": {

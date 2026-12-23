@@ -3,38 +3,28 @@
 import { revalidatePath } from "next/cache";
 import { adminApi } from "@/lib/api/client";
 import { mutationError } from "@/lib/api/action-error";
-import type { components } from "@/lib/api/schema";
 import { requirePermission } from "@/lib/auth/require-permission";
 
-type StaffStatus = components["schemas"]["StaffStatusRequest"]["status"];
+export type MutationResult = { error?: string; message?: string; inviteToken?: string };
 
-export type MutationResult = { error?: string; message?: string };
-
-export async function updateStaffStatus(id: string, status: StaffStatus, reason: string): Promise<MutationResult> {
+export async function disableStaff(id: string): Promise<MutationResult> {
   const session = await requirePermission("staff:manage");
   try {
-    await adminApi.setStaffStatus(session.token, id, status, reason);
+    await adminApi.disableStaff(session.token, id);
     revalidatePath("/staff");
+    revalidatePath("/audit");
     return {};
   } catch (error) {
-    return { error: mutationError(error, "The account could not be updated.") };
+    return { error: mutationError(error, "The account could not be disabled.") };
   }
 }
 
-export async function updateStaffRoles(
-  id: string,
-  roleId: string,
-  expiresAt: string | null,
-  reason: string,
-): Promise<MutationResult> {
+export async function updateStaffRoles(id: string, roleIds: string[]): Promise<MutationResult> {
   const session = await requirePermission("staff:manage");
   try {
-    const result = await adminApi.setStaffRoles(session.token, id, [{ roleId, expiresAt }], reason);
+    await adminApi.setStaffRoles(session.token, id, roleIds);
     revalidatePath("/staff");
-    revalidatePath("/approvals");
-    if ("type" in result) {
-      return { message: "Super Admin grants need a second approver. The request is now in Approvals." };
-    }
+    revalidatePath("/audit");
     return {};
   } catch (error) {
     return { error: mutationError(error, "The roles could not be updated.") };
@@ -44,21 +34,13 @@ export async function updateStaffRoles(
 export async function createStaffInvite(
   email: string,
   name: string,
-  roleId: string,
+  roleIds: string[],
 ): Promise<MutationResult> {
   const session = await requirePermission("staff:manage");
   try {
-    const result = await adminApi.createInvite(session.token, {
-      email,
-      name,
-      roles: [{ roleId }],
-    });
+    const invite = await adminApi.createInvite(session.token, { email, name, roleIds });
     revalidatePath("/staff");
-    revalidatePath("/approvals");
-    if ("type" in result) {
-      return { message: "A Super Admin invite needs a second approver. The request is now in Approvals." };
-    }
-    return { message: "Invite created. The staff member can now accept it." };
+    return { message: "Invite created.", inviteToken: invite.token };
   } catch (error) {
     return { error: mutationError(error, "The invite could not be created.") };
   }

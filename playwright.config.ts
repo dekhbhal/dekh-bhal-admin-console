@@ -9,6 +9,8 @@ export default defineConfig({
     url: "http://localhost:3100/login",
     reuseExistingServer: true,
     timeout: 120_000,
+    // Tests must never run against a real backend configured in .env.
+    env: { ADMIN_MOCK_API: "1" },
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

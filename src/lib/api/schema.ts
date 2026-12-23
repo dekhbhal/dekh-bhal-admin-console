@@ -13,7 +13,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check email and password */
+        /** Check email and password; opens an MFA-pending session */
         post: {
             parameters: {
                 query?: never;
@@ -27,99 +27,25 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
+                /** @description MFA challenge */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MfaChallenge"];
+                        "application/json": components["schemas"]["LoginResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
-                429: components["responses"]["TooManyRequests"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/mfa/enroll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Start authenticator enrollment (first sign-in only) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaEnrollRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
+                /** @description Account disabled or temporarily locked */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MfaEnrollment"];
+                        "application/problem+json": components["schemas"]["Problem"];
                     };
                 };
-                401: components["responses"]["Unauthorized"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/auth/mfa/confirm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm enrollment with a first code; returns the session and recovery codes */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["MfaConfirmRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SessionWithRecovery"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
                 429: components["responses"]["TooManyRequests"];
             };
         };
@@ -138,7 +64,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify a code or recovery code; returns the session */
+        /** Verify TOTP or a recovery code and promote the session */
         post: {
             parameters: {
                 query?: never;
@@ -148,20 +74,29 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["MfaVerifyRequest"];
+                    "application/json": components["schemas"]["MfaRequest"];
                 };
             };
             responses: {
-                /** @description OK */
+                /** @description Authenticated staff session */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Session"];
+                        "application/json": components["schemas"]["MfaResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
+                /** @description Account disabled or temporarily locked */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["Problem"];
+                    };
+                };
                 429: components["responses"]["TooManyRequests"];
             };
         };
@@ -180,7 +115,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End the session */
+        /** Revoke the current staff session */
         post: {
             parameters: {
                 query?: never;
@@ -190,7 +125,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Signed out */
+                /** @description Session revoked */
                 204: {
                     headers: {
                         [name: string]: unknown;
@@ -215,7 +150,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set a password from an invite link */
+        /** Set the password and enrol TOTP from a single-use invite */
         post: {
             parameters: {
                 query?: never;
@@ -229,25 +164,16 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description OK */
+                /** @description Credential enrolment material, shown once */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["MfaChallenge"];
+                        "application/json": components["schemas"]["AcceptInviteResponse"];
                     };
                 };
-                /** @description Invite expired, used or revoked */
-                410: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/problem+json": components["schemas"]["Problem"];
-                    };
-                };
-                422: components["responses"]["Unprocessable"];
+                401: components["responses"]["Unauthorized"];
             };
         };
         delete?: never;
@@ -263,7 +189,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current staff member and effective permissions */
+        /** Caller identity, roles and effective permissions */
         get: {
             parameters: {
                 query?: never;
@@ -273,16 +199,17 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Current staff principal */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Me"];
+                        "application/json": components["schemas"]["MeResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
             };
         };
         put?: never;
@@ -300,18 +227,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List staff */
+        /** List staff users, newest first */
         get: {
             parameters: {
                 query?: {
-                    /** @description Zero-based page index */
+                    /** @description Zero-based page index. */
                     page?: number;
+                    /** @description Page size. */
                     size?: number;
-                    /** @description field,asc|desc */
-                    sort?: string;
-                    q?: string;
-                    status?: "ACTIVE" | "DISABLED" | "INVITED";
-                    roleId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -319,13 +242,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Staff page */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["StaffUserPage"];
+                        "application/json": components["schemas"]["StaffPage"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -340,131 +263,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/staff/{id}": {
+    "/staff/{id}/roles": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        /** Staff member */
-        get: {
+        get?: never;
+        /** Replace a staff user's roles */
+        put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description Target staff id. */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AssignRolesRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated staff user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disable a staff user and revoke their sessions */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Target staff id. */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Disabled staff user */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["StaffUser"];
+                        "application/json": components["schemas"]["StaffResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
             };
         };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Disable or re-enable an account. Disabling revokes sessions at once. */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["StaffStatusRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StaffUser"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        trace?: never;
-    };
-    "/staff/{id}/roles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /** Replace role assignments. Granting SUPER_ADMIN returns 202 with an approval request. */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SetRolesRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StaffUser"];
-                    };
-                };
-                /** @description Waiting for a second Super Admin */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApprovalRequest"];
-                    };
-                };
-                401: components["responses"]["Unauthorized"];
-                403: components["responses"]["Forbidden"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
-            };
-        };
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -477,7 +360,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Roles and their permissions */
+        /** List roles and their permissions */
         get: {
             parameters: {
                 query?: never;
@@ -487,13 +370,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Roles */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Role"][];
+                        "application/json": components["schemas"]["RoleResponse"][];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -519,12 +402,12 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
-                    /** @description Zero-based page index */
+                    /** @description Zero-based page index. */
                     page?: number;
+                    /** @description Page size. */
                     size?: number;
-                    /** @description field,asc|desc */
-                    sort?: string;
-                    status?: "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
+                    /** @description Optional status filter. */
+                    status?: "PENDING" | "ACCEPTED" | "REVOKED";
                 };
                 header?: never;
                 path?: never;
@@ -532,7 +415,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Invite page */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -546,7 +429,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Invite a staff member by email */
+        /** Invite a staff user */
         post: {
             parameters: {
                 query?: never;
@@ -556,26 +439,17 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["CreateInviteRequest"];
+                    "application/json": components["schemas"]["InviteRequest"];
                 };
             };
             responses: {
-                /** @description Created */
+                /** @description Invite created; the token is returned once */
                 201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Invite"];
-                    };
-                };
-                /** @description Invite includes SUPER_ADMIN; waiting for approval */
-                202: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["ApprovalRequest"];
+                        "application/json": components["schemas"]["InviteResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -590,31 +464,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/invites/{id}": {
+    "/invites/{id}/revoke": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
         put?: never;
-        post?: never;
         /** Revoke a pending invite */
-        delete: {
+        post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description Invite id. */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Revoked */
+                /** @description Invite revoked */
                 204: {
                     headers: {
                         [name: string]: unknown;
@@ -624,8 +496,10 @@ export interface paths {
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
             };
         };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -638,17 +512,19 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Approval requests visible to the caller */
+        /**
+         * List approval requests, oldest first
+         * @description Any authenticated staff session; visible types depend on the caller's permissions (Super Admin sees all, otherwise permitted types, otherwise own requests).
+         */
         get: {
             parameters: {
                 query?: {
-                    /** @description Zero-based page index */
+                    /** @description Zero-based page index. */
                     page?: number;
+                    /** @description Page size. */
                     size?: number;
-                    /** @description field,asc|desc */
-                    sort?: string;
-                    status?: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-                    type?: "SUPER_ADMIN_GRANT" | "REFUND" | "PAYOUT";
+                    /** @description Status filter. */
+                    status?: "PENDING" | "APPROVED" | "REJECTED";
                 };
                 header?: never;
                 path?: never;
@@ -656,13 +532,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Approval page */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApprovalRequestPage"];
+                        "application/json": components["schemas"]["ApprovalPage"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -670,53 +546,35 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/approvals/{id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Approve. The requester cannot approve their own request. */
+        /**
+         * Create an approval request
+         * @description Permission depends on approval type; see x-required-permission-by-type.
+         */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
-                path: {
-                    id: string;
-                };
+                path?: never;
                 cookie?: never;
             };
-            requestBody?: {
+            requestBody: {
                 content: {
-                    "application/json": components["schemas"]["DecisionRequest"];
+                    "application/json": components["schemas"]["ApprovalCreateRequest"];
                 };
             };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Approval request created */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApprovalRequest"];
+                        "application/json": components["schemas"]["ApprovalResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
-                404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
             };
         };
         delete?: never;
@@ -725,46 +583,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/approvals/{id}/reject": {
+    "/approvals/{id}/decision": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         get?: never;
         put?: never;
-        /** Reject with a note */
+        /** Approve or reject an approval request; self-approval is rejected */
         post: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
+                    /** @description Approval id. */
                     id: string;
                 };
                 cookie?: never;
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["RejectRequest"];
+                    "application/json": components["schemas"]["ApprovalDecisionRequest"];
                 };
             };
             responses: {
-                /** @description OK */
+                /** @description Decided approval request */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["ApprovalRequest"];
+                        "application/json": components["schemas"]["ApprovalResponse"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
             };
         };
         delete?: never;
@@ -780,20 +637,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Audit log. Callers with only audit:view_own always get their own actions, whatever filters they send. */
+        /** Search the append-only audit log */
         get: {
             parameters: {
                 query?: {
-                    /** @description Zero-based page index */
+                    /** @description Zero-based page index. */
                     page?: number;
+                    /** @description Page size. */
                     size?: number;
-                    /** @description field,asc|desc */
-                    sort?: string;
-                    actorId?: string;
+                    /** @description Exact entity type. */
                     entityType?: string;
-                    entityId?: string;
+                    /** @description Exact action. */
                     action?: string;
+                    /** @description Filter by actor. */
+                    actorStaffId?: string;
+                    /** @description Inclusive lower bound. */
                     from?: string;
+                    /** @description Inclusive upper bound. */
                     to?: string;
                 };
                 header?: never;
@@ -802,13 +662,13 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description OK */
+                /** @description Audit page */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["AuditRecordPage"];
+                        "application/json": components["schemas"]["AuditPage"];
                     };
                 };
                 401: components["responses"]["Unauthorized"];
@@ -823,243 +683,3094 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/metrics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts filtered by the caller's metrics:* permissions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Metrics summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MetricsSummary"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending cases, oldest first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    /** @description Only specialists approved in this category. */
+                    categoryId?: number;
+                    /** @description Only documents of this tier. */
+                    tier?: number;
+                    /** @description Only cases claimed by this staff user. */
+                    claimedBy?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verification queue page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QueuePage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/cases/{specialistId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One specialist's verification case and documents */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Specialist user id. */
+                    specialistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Case */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CaseResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/cases/{specialistId}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim a case with a timed lock */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Specialist user id. */
+                    specialistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Claim */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClaimResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/documents/{documentId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Short-lived signed URLs for a document's files; each view is audited */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Document id. */
+                    documentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Files */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CaseFile"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/documents/{documentId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or reject one document; stale version returns 409 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Document id. */
+                    documentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DocumentDecisionRequest"];
+                };
+            };
+            responses: {
+                /** @description Decision recorded; eligibility recalculated */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/specialists/{specialistId}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend a specialist override; reason is mandatory */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Specialist user id. */
+                    specialistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuspendRequest"];
+                };
+            };
+            responses: {
+                /** @description Specialist suspended */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/specialists/{specialistId}/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lift a suspension override; reason is mandatory */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Specialist user id. */
+                    specialistId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SuspendRequest"];
+                };
+            };
+            responses: {
+                /** @description Specialist reinstated; derived rules still apply */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/verification/document-requirements/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Required documents and validity for a category */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Category id. */
+                    categoryId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Requirements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequirementsResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        /** Replace required documents and validity for a category */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Category id. */
+                    categoryId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RequirementItem"][];
+                };
+            };
+            responses: {
+                /** @description Requirements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RequirementsResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List categories with sub-categories and current prices */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Categories */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryResponse"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Create a category */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Category created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a category */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Category updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a category */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Category activated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate a category (never delete) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Category deactivated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/categories/{categoryId}/subcategories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a sub-category; cannot start active without a price */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Parent category id. */
+                    categoryId: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubCategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Sub-category created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubCategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/subcategories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update a sub-category; activation requires a current price */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Sub-category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubCategoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Sub-category updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubCategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/subcategories/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Activate a sub-category; requires a current price */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Sub-category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sub-category updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubCategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/subcategories/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deactivate a sub-category (never delete) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Sub-category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sub-category updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SubCategoryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/catalog/subcategories/{id}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Price history, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Sub-category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Price history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceResponse"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Append a price to a sub-category's history */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Sub-category id. */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PriceRequest"];
+                };
+            };
+            responses: {
+                /** @description Price appended */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List bookings with filters, newest slot first */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "SEARCHING" | "ASSIGNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+                    categoryId?: number;
+                    customerId?: string;
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Booking page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BookingPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Booking detail with full offer timeline; masks phone and notes unless revealPii=true (requires pii:reveal and is audited) */
+        get: {
+            parameters: {
+                query?: {
+                    revealPii?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Booking detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminBookingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Manual assign to an eligible, non-suspended specialist with no slot conflict or live-offer collision; override is audited with reason */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BookingAssignRequest"];
+                };
+            };
+            responses: {
+                /** @description Assigned booking */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminBookingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{id}/redispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw the live offer, extend search window and dispatch to the next candidate; audited */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description Redispatched booking */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminBookingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin cancel through the booking state machine; withdraws live offer and releases any offer reservation; audited */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description Cancelled booking */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminBookingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{id}/close-visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a visit when Start or End OTP fails; evidence and reason required; audited override */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloseVisitRequest"];
+                };
+            };
+            responses: {
+                /** @description Closed booking */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminBookingDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search users (name, masked email/phone partial); PII masked */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    query?: string;
+                    status?: "REGISTERED" | "ACTIVE" | "SUSPENDED" | "DELETED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description User page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User detail, booking history and masked care recipients; revealPii=true requires pii:reveal and is audited */
+        get: {
+            parameters: {
+                query?: {
+                    revealPii?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description User detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminUserDetail"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/needs-attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Configurable operational feed: unassigned bookings near start, visits without Start OTP after scheduled time, low-rating reviews, failed payouts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Needs attention items */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NeedsAttentionResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/metrics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Metrics for a date range with previous-period comparison; each metric is permission-filtered. Definitions written next to SQL are echoed in definitions. */
+        get: {
+            parameters: {
+                query: {
+                    /** @description Inclusive range start. */
+                    from: string;
+                    /** @description Exclusive range end. */
+                    to: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Timeseries metrics */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MetricsTimeseries"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List safety incidents */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "OPEN" | "INVESTIGATING" | "RESOLVED" | "CLOSED";
+                    severity?: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+                    bookingId?: string;
+                    specialistId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Incident page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Log a safety incident linked to a booking/user/specialist (proposed permission incident:log) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IncidentCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Incident logged */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Incident detail with follow-ups */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Incident */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suspend linked specialist immediately (proposed permission incident:suspend); reason required; audited */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReasonRequest"];
+                };
+            };
+            responses: {
+                /** @description Incident updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{id}/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Append follow-up note and optionally move incident status toward closure (proposed permission incident:manage) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IncidentFollowUpRequest"];
+                };
+            };
+            responses: {
+                /** @description Incident with new follow-up */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/incidents/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a safety incident with resolution note (proposed permission incident:manage) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IncidentCloseRequest"];
+                };
+            };
+            responses: {
+                /** @description Closed incident */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IncidentResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List offers */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "ACTIVE" | "PAUSED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offer page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Create an offer */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OfferCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Offer created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/offers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get an offer */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offer */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Pause/resume or update an unredeemed offer */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OfferUpdateRequest"];
+                };
+            };
+            responses: {
+                /** @description Offer updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfferResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        trace?: never;
+    };
+    "/finance/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List payment orders */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "CREATED" | "PAID" | "FAILED" | "EXPIRED";
+                    bookingId?: string;
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payment page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PaymentOrderPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/escrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List escrow holds */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "HELD" | "RELEASED" | "REFUNDED" | "PARTIALLY_REFUNDED";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Escrow page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EscrowHoldPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reconciliation view of gateway/payment records against bookings, refunds, payouts and escrow ledger */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reconciliation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReconciliationResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List refunds */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "PENDING" | "PROCESSING" | "PROCESSED" | "REJECTED" | "FAILED";
+                    bookingId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refund page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Request a refund through the approval workflow (requester != approver) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RefundCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Refund requested */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List payouts */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Zero-based page index. */
+                    page?: number;
+                    /** @description Page size. */
+                    size?: number;
+                    status?: "PENDING" | "APPROVED" | "PROCESSING" | "PAID" | "FAILED" | "REJECTED";
+                    specialistId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payout page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PayoutPage"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Request a payout through the approval workflow (requester != approver) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PayoutCreateRequest"];
+                };
+            };
+            responses: {
+                /** @description Payout requested */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PayoutResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Unprocessable"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/payouts/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a failed payout with the same idempotency key; never pays twice */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payout state after retry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PayoutResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refunds/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a failed refund with the same idempotency key; never refunds twice */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refund state after retry */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RefundResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @enum {string} */
-        Permission: "dashboard:view" | "metrics:counts" | "metrics:verification" | "metrics:bookings" | "metrics:money" | "verification:view" | "verification:decide" | "specialist:view" | "specialist:suspend" | "specialist:suspend_request" | "user:view" | "user:manage" | "booking:view" | "booking:assign" | "booking:manage" | "finance:view" | "refund:request" | "refund:approve" | "payout:request" | "payout:approve" | "catalog:view" | "catalog:manage" | "price:manage" | "offer:view" | "offer:manage" | "staff:manage" | "audit:view" | "audit:view_own" | "pii:reveal";
-        /** @description RFC 7807 problem details, as produced by Spring ProblemDetail. */
+        /** @description RFC 7807 problem details produced by the shared error handler. */
         Problem: {
-            status: number;
-            /** @description Stable machine-readable code, e.g. MFA_REQUIRED, STALE_VERSION, SELF_APPROVAL, LAST_SUPER_ADMIN. */
-            code: string;
+            /** Format: uri */
+            type?: string;
+            /** @description Stable machine-readable ErrorCode name. */
             title: string;
+            status: number;
             detail?: string;
+            /** @description Stable machine-readable code, e.g. STAFF_LOCKED, SELF_APPROVAL_FORBIDDEN, DOCUMENT_VERSION_CONFLICT. */
+            code: string;
             traceId?: string;
-            fieldErrors?: {
-                field: string;
-                message: string;
-            }[];
         };
+        /** @description Permission name exactly as listed in AGENTS.md, e.g. verification:decide. */
+        Permission: string;
         LoginRequest: {
             /** Format: email */
             email: string;
             /** Format: password */
             password: string;
         };
-        MfaChallenge: {
-            /** @description Short-lived, single-purpose token. Not a session. */
-            mfaToken: string;
-            mfaEnrollmentRequired: boolean;
-            /** Format: date-time */
-            mfaTokenExpiresAt: string;
+        LoginResponse: {
+            /** @description Always true in this build: the password step only creates an MFA-pending session. */
+            mfaRequired: boolean;
+            /** @description Opaque, short-lived token passed to POST /auth/mfa. Not a session. */
+            challengeToken: string;
+            /** Format: int64 */
+            expiresInSeconds: number;
         };
-        MfaEnrollRequest: {
-            mfaToken: string;
-        };
-        MfaEnrollment: {
-            otpauthUri: string;
-            /** @description Base32, shown once for manual entry. */
-            secret: string;
-        };
-        MfaConfirmRequest: {
-            mfaToken: string;
+        MfaRequest: {
+            /** @description challengeToken returned by POST /auth/login. */
+            token: string;
+            /** @description A 6-digit TOTP code, or a one-time recovery code. */
             code: string;
         };
-        /** @description Provide exactly one of code or recoveryCode. */
-        MfaVerifyRequest: {
-            mfaToken: string;
-            code?: string;
-            recoveryCode?: string;
-        };
-        Session: {
-            /** @description Opaque. The UI server stores it in an httpOnly cookie and never sends it to browser JavaScript. */
-            sessionToken: string;
-            /** Format: date-time */
-            idleExpiresAt: string;
-            /** Format: date-time */
-            absoluteExpiresAt: string;
-        };
-        SessionWithRecovery: components["schemas"]["Session"] & {
-            /** @description Shown once, only on first enrollment. */
-            recoveryCodes: string[];
-        };
-        AcceptInviteRequest: {
-            inviteToken: string;
-            /** Format: password */
-            password: string;
-        };
-        RoleAssignment: {
-            /** Format: uuid */
-            roleId: string;
-            readonly roleName?: string;
-            /** Format: date-time */
-            expiresAt?: string | null;
-        };
-        Role: {
-            /** Format: uuid */
-            id: string;
-            /**
-             * @example SUPER_ADMIN
-             * @example OPS_MANAGER
-             * @example VERIFIER
-             * @example SUPPORT
-             * @example FINANCE
-             * @example VIEWER
-             */
-            name: string;
-            description?: string;
-            permissions: components["schemas"]["Permission"][];
-        };
-        Me: {
+        MeResponse: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             name: string;
-            roles: components["schemas"]["RoleAssignment"][];
-            /** @description Effective permissions right now, expired role assignments excluded. */
+            /** @description Effective role names (expired assignments excluded). */
+            roles: string[];
+            /** @description Effective permissions (expired assignments excluded). */
             permissions: components["schemas"]["Permission"][];
-            session: components["schemas"]["Session"];
         };
-        StaffUser: {
+        MfaResponse: {
+            /** @description Opaque staff session token. Send as Authorization: Bearer. */
+            token: string;
+            me: components["schemas"]["MeResponse"];
+        };
+        AcceptInviteRequest: {
+            /** @description Single-use invite token from the invitation. */
+            token: string;
+            /** Format: password */
+            password: string;
+        };
+        AcceptInviteResponse: {
+            /** @description Base32 TOTP secret, shown once. */
+            totpSecret: string;
+            /** @description otpauth:// URI for authenticator apps, shown once. */
+            otpauthUri: string;
+            /** @description Ten one-time recovery codes, shown once. */
+            recoveryCodes: string[];
+        };
+        StaffResponse: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
             name: string;
             /** @enum {string} */
-            status: "ACTIVE" | "DISABLED" | "INVITED";
-            mfaEnrolled?: boolean;
-            roles: components["schemas"]["RoleAssignment"][];
+            status: "INVITED" | "ACTIVE" | "DISABLED";
+            /** @description Effective role names. */
+            roles: string[];
             /** Format: date-time */
             lastLoginAt?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
-        StaffStatusRequest: {
+        StaffPage: {
+            items: components["schemas"]["StaffResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        AssignRolesRequest: {
+            /** @description Replaces the target's roles. Caller must already hold every permission granted by them. */
+            roleIds: string[];
+        };
+        RoleResponse: {
+            /** Format: uuid */
+            id: string;
             /** @enum {string} */
-            status: "ACTIVE" | "DISABLED";
-            reason: string;
+            name: "SUPER_ADMIN" | "OPS_MANAGER" | "VERIFIER" | "SUPPORT" | "FINANCE" | "VIEWER";
+            description: string;
+            permissions: components["schemas"]["Permission"][];
         };
-        SetRolesRequest: {
-            assignments: components["schemas"]["RoleAssignment"][];
-            reason: string;
+        InviteRequest: {
+            /** Format: email */
+            email: string;
+            name: string;
+            roleIds: string[];
         };
-        Invite: {
+        InviteResponse: {
             /** Format: uuid */
             id: string;
             /** Format: email */
             email: string;
-            name: string;
-            roles: components["schemas"]["RoleAssignment"][];
+            /** @enum {string} */
+            status: "PENDING" | "ACCEPTED" | "REVOKED";
             /** Format: date-time */
             expiresAt: string;
-            /** @enum {string} */
-            status: "PENDING" | "ACCEPTED" | "EXPIRED" | "REVOKED";
-            /** Format: uuid */
-            invitedBy?: string;
+            /** @description Single-use invite token. Returned once, at creation. */
+            token: string;
         };
-        CreateInviteRequest: {
+        InviteSummary: {
+            /** Format: uuid */
+            id: string;
             /** Format: email */
             email: string;
-            name: string;
-            roles: components["schemas"]["RoleAssignment"][];
-        };
-        ApprovalRequest: {
-            /** Format: uuid */
-            id: string;
             /** @enum {string} */
-            type: "SUPER_ADMIN_GRANT" | "REFUND" | "PAYOUT";
-            /** @enum {string} */
-            status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
-            requestedBy: components["schemas"]["StaffRef"];
+            status: "PENDING" | "ACCEPTED" | "REVOKED";
             /** Format: date-time */
-            requestedAt: string;
-            decidedBy?: components["schemas"]["StaffRef"] | null;
+            expiresAt: string;
             /** Format: date-time */
-            decidedAt?: string | null;
-            reason?: string;
-            decisionNote?: string | null;
-            /** @description Human-readable one-liner. */
-            summary: string;
-            /** @description Type-specific context (staff user and roles, or booking and amount in later phases). */
-            subject?: {
-                [key: string]: unknown;
-            };
-            /** @description False for the requester and for callers lacking the approving permission. */
-            canDecide?: boolean;
-        };
-        StaffRef: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-        };
-        DecisionRequest: {
-            note?: string;
-        };
-        RejectRequest: {
-            note: string;
-        };
-        AuditRecord: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date-time */
-            at: string;
-            actor: components["schemas"]["StaffRef"];
-            /**
-             * @example staff.role.set
-             * @example staff.disable
-             * @example invite.create
-             * @example approval.approve
-             */
-            action: string;
-            entityType: string;
-            entityId: string;
-            reason?: string | null;
-            before?: {
-                [key: string]: unknown;
-            } | null;
-            after?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        StaffUserPage: {
-            items: components["schemas"]["StaffUser"][];
-            page: number;
-            size: number;
-            /** Format: int64 */
-            totalItems: number;
-            totalPages: number;
+            createdAt: string;
         };
         InvitePage: {
-            items: components["schemas"]["Invite"][];
+            items: components["schemas"]["InviteSummary"][];
+            /** Format: int64 */
+            total: number;
             page: number;
             size: number;
-            /** Format: int64 */
-            totalItems: number;
-            totalPages: number;
         };
-        ApprovalRequestPage: {
-            items: components["schemas"]["ApprovalRequest"][];
-            page: number;
-            size: number;
-            /** Format: int64 */
-            totalItems: number;
-            totalPages: number;
+        ApprovalCreateRequest: {
+            /** @enum {string} */
+            type: "SUPER_ADMIN_GRANT" | "SPECIALIST_SUSPENSION" | "REFUND" | "PAYOUT";
+            summary: string;
+            /** @description Type-specific context. SUPER_ADMIN_GRANT: {staffId}. SPECIALIST_SUSPENSION: {specialistId}. */
+            subject: {
+                [key: string]: unknown;
+            };
+            reason: string;
         };
-        AuditRecordPage: {
-            items: components["schemas"]["AuditRecord"][];
+        ApprovalDecisionRequest: {
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            note?: string;
+        };
+        /** @description REFUND and PAYOUT approvals execute their stored refund/payout idempotently on APPROVE; rejection marks them REJECTED. Self-approval is always rejected. */
+        ApprovalResponse: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "SUPER_ADMIN_GRANT" | "SPECIALIST_SUSPENSION" | "REFUND" | "PAYOUT";
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Format: uuid */
+            requestedBy: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: uuid */
+            decidedBy?: string | null;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            summary: string;
+            reason: string;
+            decisionNote?: string | null;
+        };
+        ApprovalPage: {
+            items: components["schemas"]["ApprovalResponse"][];
+            /** Format: int64 */
+            total: number;
             page: number;
             size: number;
+        };
+        AuditResponse: {
             /** Format: int64 */
-            totalItems: number;
-            totalPages: number;
+            id: number;
+            entityType: string;
+            /** Format: uuid */
+            entityId?: string | null;
+            /** Format: uuid */
+            actorId?: string | null;
+            /** Format: uuid */
+            actorStaffId?: string | null;
+            action: string;
+            previousStatus?: string | null;
+            newStatus?: string | null;
+            reason?: string | null;
+            notes?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditPage: {
+            items: components["schemas"]["AuditResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        /** @description Each group is present only when the caller holds the matching metrics:* permission. */
+        MetricsSummary: {
+            /** @description metrics:counts */
+            specialistsByState?: {
+                [key: string]: number;
+            } | null;
+            /** @description metrics:counts */
+            usersByStatus?: {
+                [key: string]: number;
+            } | null;
+            /** @description metrics:counts */
+            staffByRole?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Format: int64
+             * @description metrics:verification
+             */
+            verificationBacklog?: number | null;
+            /**
+             * Format: int64
+             * @description metrics:verification
+             */
+            oldestPendingAgeSeconds?: number | null;
+            /**
+             * Format: int64
+             * @description metrics:verification
+             */
+            documentsExpiringIn30Days?: number | null;
+            bookingsByState?: {
+                [key: string]: number;
+            } | null;
+            fillRate?: number | null;
+            medianTimeToAssignSeconds?: number | null;
+            p90TimeToAssignSeconds?: number | null;
+            offersPerBooking?: number | null;
+            /** Format: int64 */
+            grossBookingValuePaise?: number | null;
+            /** Format: int64 */
+            platformEarningsPaise?: number | null;
+            /** Format: int64 */
+            payoutsPaidPaise?: number | null;
+            /** Format: int64 */
+            payoutsPendingPaise?: number | null;
+            /** Format: int64 */
+            payoutsFailedPaise?: number | null;
+            /** Format: int64 */
+            escrowHeldPaise?: number | null;
+            /** Format: int64 */
+            offerRedemptions?: number | null;
+            /** Format: int64 */
+            discountCostPaise?: number | null;
+        };
+        QueueItem: {
+            /** Format: uuid */
+            specialistId: string;
+            /** Format: date-time */
+            oldestPendingAt: string;
+            /** Format: int64 */
+            pendingCount: number;
+            /** Format: uuid */
+            claimedBy?: string | null;
+            /** Format: date-time */
+            claimExpiresAt?: string | null;
+            /** @description True when another verifier's claim lapsed and the case is claimable. */
+            claimExpired: boolean;
+        };
+        QueuePage: {
+            items: components["schemas"]["QueueItem"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        CaseFile: {
+            /** Format: uuid */
+            id: string;
+            side: string;
+            mimeType: string;
+            /** Format: int64 */
+            sizeBytes?: number | null;
+            scanStatus: string;
+            /** @description Short-lived signed URL (about two minutes). */
+            viewUrl: string;
+        };
+        CaseDocument: {
+            /** Format: uuid */
+            id: string;
+            docTypeCode: string;
+            docTypeName: string;
+            tier: number;
+            /** @description Last four characters only; the full number is never returned. */
+            last4?: string | null;
+            /** Format: date */
+            issuedDate?: string | null;
+            /** Format: date */
+            expiryDate?: string | null;
+            /** @enum {string} */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            current: boolean;
+            /**
+             * Format: int64
+             * @description Send this back on the decision; a mismatch returns 409.
+             */
+            version: number;
+            /** @enum {string|null} */
+            rejectionReasonCode?: "BLURRED" | "EXPIRED" | "NAME_MISMATCH" | "WRONG_TYPE" | null;
+            rejectionReason?: string | null;
+        };
+        CaseResponse: {
+            /** Format: uuid */
+            specialistId: string;
+            specialistName: string;
+            onboardingStatus: string;
+            /** Format: uuid */
+            claimedBy?: string | null;
+            /** Format: date-time */
+            claimedAt?: string | null;
+            /** Format: date-time */
+            claimExpiresAt?: string | null;
+            documents: components["schemas"]["CaseDocument"][];
+        };
+        ClaimResponse: {
+            /** Format: uuid */
+            specialistId: string;
+            /** Format: uuid */
+            claimedBy: string;
+            /** Format: date-time */
+            claimExpiresAt: string;
+        };
+        DocumentDecisionRequest: {
+            /** @enum {string} */
+            decision: "APPROVE" | "REJECT";
+            /**
+             * @description Required when decision is REJECT.
+             * @enum {string}
+             */
+            reasonCode?: "BLURRED" | "EXPIRED" | "NAME_MISMATCH" | "WRONG_TYPE";
+            /** @description Optional note to the specialist. */
+            note?: string;
+            /**
+             * Format: int64
+             * @description Version from CaseDocument.
+             */
+            version: number;
+        };
+        SuspendRequest: {
+            reason: string;
+        };
+        RequirementItem: {
+            docTypeId: number;
+            mandatory: boolean;
+            validityMonths?: number | null;
+        };
+        RequirementsResponse: {
+            categoryId: number;
+            items: components["schemas"]["RequirementItem"][];
+        };
+        CategoryRequest: {
+            code: string;
+            /** @description Unique within the whole catalog, case-insensitive. */
+            name: string;
+            requiresLicense?: boolean;
+            /** Format: int64 */
+            basePricePaise?: number | null;
+            priceUnit?: string | null;
+            displayOrder?: number | null;
+            description?: string | null;
+            icon?: string | null;
+        };
+        SubCategoryRequest: {
+            code: string;
+            /** @description Unique within its parent category, case-insensitive. */
+            name: string;
+            displayOrder?: number | null;
+            description?: string | null;
+            durationMinutes?: number | null;
+            /** @description Creating or activating as active requires a current price. */
+            active?: boolean;
+        };
+        PriceRequest: {
+            /** @description Decimal string, greater than zero. */
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            unit: "HOUR" | "VISIT" | "SHIFT";
+            /** @description Decimal string between 0 and 100. */
+            commissionPercent: string;
+            /**
+             * Format: date-time
+             * @description Must be later than the newest existing price start; history is append-only.
+             */
+            effectiveFrom: string;
+        };
+        PriceResponse: {
+            /** Format: uuid */
+            id: string;
+            amount: string;
+            currency: string;
+            /** @enum {string} */
+            unit: "HOUR" | "VISIT" | "SHIFT";
+            commissionPercent: string;
+            /** Format: date-time */
+            effectiveFrom: string;
+            /** Format: uuid */
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SubCategoryResponse: {
+            id: number;
+            categoryId: number;
+            code: string;
+            name: string;
+            active: boolean;
+            description?: string | null;
+            durationMinutes?: number | null;
+            currentPrice?: components["schemas"]["PriceResponse"] | null;
+        };
+        CategoryResponse: {
+            id: number;
+            code: string;
+            name: string;
+            requiresLicense: boolean;
+            active: boolean;
+            description?: string | null;
+            icon?: string | null;
+            subCategories: components["schemas"]["SubCategoryResponse"][];
+        };
+        ReasonRequest: {
+            reason: string;
+        };
+        BookingAssignRequest: {
+            /** Format: uuid */
+            specialistId: string;
+            reason: string;
+        };
+        /** @description Admin closes a visit when Start or End OTP fails. stage=START moves ASSIGNED to COMPLETED; stage=END requires IN_PROGRESS. Outcome is COMPLETED with an audited override. */
+        CloseVisitRequest: {
+            /** @enum {string} */
+            stage: "START" | "END";
+            reason: string;
+            evidence: string;
+        };
+        OfferTimelineItem: {
+            /** Format: uuid */
+            offerId: string;
+            /** Format: uuid */
+            specialistId: string;
+            /** Format: int32 */
+            sequenceNo: number;
+            /** @enum {string} */
+            status: "OFFERED" | "ACCEPTED" | "DECLINED" | "EXPIRED" | "WITHDRAWN";
+            distanceKm?: number | null;
+            /** Format: date-time */
+            offeredAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            respondedAt?: string | null;
+        };
+        VisitSessionResponse: {
+            /** @enum {string} */
+            status: "PENDING" | "STARTED" | "COMPLETED" | "CLOSED_BY_ADMIN";
+            /** Format: date-time */
+            otpExpiresAt?: string | null;
+            /** Format: int32 */
+            otpAttempts: number;
+            /** Format: date-time */
+            checkinAt?: string | null;
+            /** Format: date-time */
+            checkoutAt?: string | null;
+            /** Format: uuid */
+            overrideByStaffId?: string | null;
+            overrideReason?: string | null;
+            overrideEvidence?: string | null;
+        };
+        AdminBookingDetail: {
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            customerId: string;
+            /** Format: int16 */
+            categoryId?: number;
+            categoryCode?: string;
+            /** Format: int16 */
+            subServiceId?: number | null;
+            subServiceCode?: string | null;
+            status: string;
+            paymentStatus: string;
+            /** Format: date-time */
+            slotStartAt: string;
+            /** Format: date-time */
+            slotEndAt?: string;
+            addressLine?: string;
+            pincode?: string;
+            contactName?: string;
+            contactPhone?: string | null;
+            notes?: string | null;
+            piiRevealed?: boolean;
+            /** Format: int64 */
+            pricePaise?: number | null;
+            /** Format: int64 */
+            listPricePaise?: number | null;
+            /** Format: int64 */
+            discountPaise?: number;
+            /** Format: int64 */
+            amountPayablePaise?: number | null;
+            /** Format: int64 */
+            commissionPaise?: number;
+            currency?: string;
+            /** Format: uuid */
+            offerId?: string | null;
+            /** Format: uuid */
+            assignedSpecialistId?: string | null;
+            /** Format: date-time */
+            assignedAt?: string | null;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            completedAt?: string | null;
+            /** Format: date-time */
+            cancelledAt?: string | null;
+            cancelledBy?: string | null;
+            cancelReason?: string | null;
+            /** Format: date-time */
+            searchStartedAt?: string;
+            /** Format: date-time */
+            searchDeadlineAt?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            offers: components["schemas"]["OfferTimelineItem"][];
+            visitSession?: components["schemas"]["VisitSessionResponse"] | null;
+        };
+        BookingPage: {
+            items: components["schemas"]["AdminBookingDetail"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        UserSummary: {
+            /** Format: uuid */
+            id: string;
+            fullName?: string | null;
+            phoneMasked?: string;
+            emailMasked?: string | null;
+            status: string;
+            roles: string[];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        UserPage: {
+            items: components["schemas"]["UserSummary"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        CareRecipientResponse: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            /** Format: date */
+            dob?: string | null;
+            gender?: string | null;
+            relationship?: string | null;
+            categoryTag?: string | null;
+            medicalNotes?: string | null;
+            allergies?: string | null;
+            mobilityStatus?: string | null;
+            emergencyContactName?: string | null;
+            emergencyContactPhone?: string | null;
+        };
+        UserBookingHistoryItem: {
+            /** Format: uuid */
+            bookingId: string;
+            status: string;
+            /** Format: date-time */
+            slotStartAt: string;
+            /** Format: int16 */
+            categoryId?: number | null;
+            /** Format: int64 */
+            listPricePaise?: number | null;
+            /** Format: int64 */
+            amountPayablePaise?: number | null;
+            paymentStatus: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminUserDetail: {
+            /** Format: uuid */
+            id: string;
+            fullName?: string | null;
+            phone?: string;
+            email?: string | null;
+            status: string;
+            roles: string[];
+            /** Format: date-time */
+            createdAt: string;
+            piiRevealed: boolean;
+            bookings: components["schemas"]["UserBookingHistoryItem"][];
+            careRecipients: components["schemas"]["CareRecipientResponse"][];
+        };
+        NeedsAttentionItem: {
+            /** @enum {string} */
+            type: "UNASSIGNED_NEAR_START" | "START_OTP_OVERDUE" | "LOW_RATING_REVIEW" | "FAILED_PAYOUT";
+            /** Format: uuid */
+            bookingId?: string | null;
+            /** Format: uuid */
+            userId?: string | null;
+            /** Format: uuid */
+            specialistId?: string | null;
+            /** Format: uuid */
+            payoutId?: string | null;
+            /** Format: int32 */
+            rating?: number | null;
+            /** Format: date-time */
+            slotStartAt?: string | null;
+            /** Format: date-time */
+            dueAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            summary: string;
+        };
+        NeedsAttentionResponse: {
+            items: components["schemas"]["NeedsAttentionItem"][];
+            thresholds?: {
+                [key: string]: number;
+            };
+        };
+        MetricsWindow: {
+            /** Format: int64 */
+            bookingsCreated?: number | null;
+            /** Format: int64 */
+            bookingsCompleted?: number | null;
+            bookingsByState?: {
+                [key: string]: number;
+            } | null;
+            fillRate?: number | null;
+            medianTimeToAssignSeconds?: number | null;
+            p90TimeToAssignSeconds?: number | null;
+            offersPerBooking?: number | null;
+            /** Format: int64 */
+            grossBookingValuePaise?: number | null;
+            /** Format: int64 */
+            platformEarningsPaise?: number | null;
+            /** Format: int64 */
+            payoutsPaidPaise?: number | null;
+            /** Format: int64 */
+            payoutsPendingPaise?: number | null;
+            /** Format: int64 */
+            payoutsFailedPaise?: number | null;
+            /** Format: int64 */
+            escrowHeldPaise?: number | null;
+            /** Format: int64 */
+            offerRedemptions?: number | null;
+            /** Format: int64 */
+            discountCostPaise?: number | null;
+        };
+        MetricsBucket: {
+            /** Format: date-time */
+            bucketStart: string;
+            /** Format: int64 */
+            bookingsCreated?: number | null;
+            /** Format: int64 */
+            bookingsCompleted?: number | null;
+            /** Format: int64 */
+            grossBookingValuePaise?: number | null;
+            /** Format: int64 */
+            platformEarningsPaise?: number | null;
+        };
+        MetricsTimeseries: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: date-time */
+            previousFrom: string;
+            /** Format: date-time */
+            previousTo: string;
+            current: components["schemas"]["MetricsWindow"];
+            previous: components["schemas"]["MetricsWindow"];
+            series: components["schemas"]["MetricsBucket"][];
+            definitions: {
+                [key: string]: string;
+            };
+            ambiguities?: string[];
+        };
+        /** @description Proposed permissions: incident:view, incident:log, incident:suspend, incident:manage (SUPER_ADMIN has all; OPS_MANAGER gets all four; SUPPORT gets view+log; VERIFIER gets view). */
+        IncidentCreateRequest: {
+            /** Format: uuid */
+            bookingId?: string | null;
+            /** Format: uuid */
+            specialistId?: string | null;
+            /** Format: uuid */
+            customerId?: string | null;
+            category: string;
+            /** @enum {string} */
+            severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+            description: string;
+            /** Format: date-time */
+            occurredAt?: string | null;
+        };
+        IncidentFollowUpRequest: {
+            note: string;
+            /** @enum {string} */
+            status?: "OPEN" | "INVESTIGATING" | "RESOLVED";
+        };
+        IncidentCloseRequest: {
+            resolutionNote: string;
+        };
+        IncidentFollowUpResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            authorStaffId?: string | null;
+            note: string;
+            statusAfter?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        IncidentResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            bookingId?: string | null;
+            /** Format: uuid */
+            specialistId?: string | null;
+            /** Format: uuid */
+            customerId?: string | null;
+            category: string;
+            severity: string;
+            description: string;
+            status: string;
+            /** Format: date-time */
+            occurredAt?: string | null;
+            /** Format: uuid */
+            reportedByStaffId?: string | null;
+            /** Format: date-time */
+            suspendedAt?: string | null;
+            /** Format: date-time */
+            closedAt?: string | null;
+            resolutionNotes?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            followUps: components["schemas"]["IncidentFollowUpResponse"][];
+        };
+        IncidentPage: {
+            items: components["schemas"]["IncidentResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        /** @description Amounts (discountValue for FLAT, maxDiscountAmount, minOrderAmount) are decimal rupees; PERCENT discountValue is 0-100. Server calculates all discounts; client sends only code. */
+        OfferCreateRequest: {
+            code?: string;
+            name: string;
+            /** @enum {string} */
+            discountType: "PERCENT" | "FLAT";
+            discountValue: number;
+            maxDiscountAmount?: number | null;
+            minOrderAmount?: number;
+            /** Format: int16 */
+            categoryId?: number | null;
+            /** Format: int16 */
+            subServiceId?: number | null;
+            /** @enum {string} */
+            audience?: "ALL" | "NEW_USER";
+            /** Format: date-time */
+            validFrom: string;
+            /** Format: date-time */
+            validTo: string;
+            /** Format: int32 */
+            totalLimit?: number | null;
+            /** Format: int32 */
+            perUserLimit?: number | null;
+        };
+        /** @description Any value/limit change on an offer with redemptions is rejected (OFFER_REDEEMED_IMMUTABLE); pause and create a new offer. Status may always be toggled. */
+        OfferUpdateRequest: {
+            name?: string;
+            /** @enum {string} */
+            discountType?: "PERCENT" | "FLAT";
+            discountValue?: number;
+            maxDiscountAmount?: number | null;
+            minOrderAmount?: number;
+            /** Format: int16 */
+            categoryId?: number | null;
+            /** Format: int16 */
+            subServiceId?: number | null;
+            /** @enum {string} */
+            audience?: "ALL" | "NEW_USER";
+            /** Format: date-time */
+            validFrom?: string;
+            /** Format: date-time */
+            validTo?: string;
+            /** Format: int32 */
+            totalLimit?: number | null;
+            /** Format: int32 */
+            perUserLimit?: number | null;
+            /** @enum {string} */
+            status?: "ACTIVE" | "PAUSED";
+        };
+        OfferResponse: {
+            /** Format: uuid */
+            id: string;
+            code?: string | null;
+            name: string;
+            discountType: string;
+            discountValue: number;
+            maxDiscountAmount?: number | null;
+            minOrderAmount: number;
+            /** Format: int16 */
+            categoryId?: number | null;
+            /** Format: int16 */
+            subServiceId?: number | null;
+            audience: string;
+            /** Format: date-time */
+            validFrom: string;
+            /** Format: date-time */
+            validTo: string;
+            /** Format: int32 */
+            totalLimit?: number | null;
+            /** Format: int32 */
+            perUserLimit?: number | null;
+            status: string;
+            /** Format: int64 */
+            redemptionCount: number;
+            /** Format: uuid */
+            createdByStaffId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        OfferPage: {
+            items: components["schemas"]["OfferResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        PaymentOrderResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            bookingId: string;
+            gateway: string;
+            gatewayOrderId?: string | null;
+            gatewayPaymentId?: string | null;
+            /** Format: int64 */
+            amountPaise: number;
+            currency: string;
+            status: string;
+            /** Format: date-time */
+            paidAt?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PaymentOrderPage: {
+            items: components["schemas"]["PaymentOrderResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        EscrowHoldResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            paymentOrderId?: string | null;
+            /** Format: int64 */
+            amountPaise: number;
+            /** Format: int64 */
+            discountPaise: number;
+            /** Format: int64 */
+            commissionPaise: number;
+            /** Format: int64 */
+            specialistPayablePaise: number;
+            /** Format: int64 */
+            refundedPaise: number;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            releasedAt?: string | null;
+        };
+        EscrowHoldPage: {
+            items: components["schemas"]["EscrowHoldResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        ReconciliationMismatch: {
+            type: string;
+            entityType: string;
+            entityId?: string | null;
+            detail: string;
+        };
+        /** @description Gateway/payment records compared against bookings, refunds, payouts and escrow ledger. Empty mismatches and equal escrow totals means reconciles=true. */
+        ReconciliationResponse: {
+            /** Format: date-time */
+            from?: string | null;
+            /** Format: date-time */
+            to?: string | null;
+            /** Format: int64 */
+            paymentsCollectedPaise: number;
+            /** Format: int64 */
+            refundsProcessedPaise: number;
+            /** Format: int64 */
+            escrowHeldPaise: number;
+            /** Format: int64 */
+            ledgerEscrowBalancePaise: number;
+            /** Format: int64 */
+            payoutsPaidPaise: number;
+            reconciles: boolean;
+            mismatches: components["schemas"]["ReconciliationMismatch"][];
+        };
+        /** @description Creates a PENDING refund and a REFUND approval request. amountPaise must be >0 and <= client paid minus refunds in PENDING, PROCESSING, PROCESSED or FAILED (failed/unresolved refunds keep consuming the cap). Approver must differ from requester. */
+        RefundCreateRequest: {
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: int64 */
+            amountPaise: number;
+            reason: string;
+            idempotencyKey?: string;
+        };
+        RefundResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            paymentOrderId?: string | null;
+            /** Format: uuid */
+            approvalId?: string | null;
+            /** Format: int64 */
+            amountPaise: number;
+            reason: string;
+            status: string;
+            gatewayRefundId?: string | null;
+            idempotencyKey: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            processedAt?: string | null;
+        };
+        RefundPage: {
+            items: components["schemas"]["RefundResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
+        };
+        /** @description Creates a PENDING payout and a PAYOUT approval request. Approver must differ from requester. Gateway calls use the stored idempotency key. */
+        PayoutCreateRequest: {
+            /** Format: uuid */
+            specialistId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: int64 */
+            amountPaise: number;
+            reason: string;
+            idempotencyKey?: string;
+        };
+        PayoutResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            specialistId: string;
+            /** Format: uuid */
+            accountId?: string | null;
+            /** Format: uuid */
+            approvalId?: string | null;
+            /** Format: int64 */
+            amountPaise: number;
+            status: string;
+            gatewayRef?: string | null;
+            idempotencyKey: string;
+            failureReason?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            processedAt?: string | null;
+        };
+        PayoutPage: {
+            items: components["schemas"]["PayoutResponse"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            size: number;
         };
     };
     responses: {
-        /** @description Missing, expired or invalid credentials or session */
+        /** @description Missing, expired, revoked or invalid staff session */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -1077,7 +3788,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description No such record (also returned instead of 403 when existence must not leak) */
+        /** @description No such record */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -1086,7 +3797,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description State conflict: stale version, self-approval, last Super Admin, already decided */
+        /** @description State conflict: stale document version, claimed by another verifier, duplicate name, price overlap, invite no longer pending */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -1095,7 +3806,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description Validation failed; see fieldErrors */
+        /** @description Validation or separation-of-duties rule failed (self-approval, self-role-edit, privilege escalation, last Super Admin, missing reason, no price) */
         Unprocessable: {
             headers: {
                 [name: string]: unknown;

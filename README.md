@@ -6,19 +6,24 @@ before changing anything.
 
 ## Status
 
-- **Phase 1 is wired to the draft contract.** `contracts/openapi-admin.json` is the canonical
+- **Phases 1–2 are wired to contract v0.2.0.** `contracts/openapi-admin.json` is the canonical
   copy. `src/lib/api/schema.ts` is generated from it with `pnpm api:types`; do not edit either
   by hand.
-- Auth follows the contract: password, MFA challenge, optional first-time enrolment, recovery
-  codes shown once, then `/me` for effective permissions. The session token lives only in an
-  `httpOnly` cookie and the server-only API client.
-- `/staff`, `/approvals` and `/audit` read contract-shaped pages with server-side paging and
-  filters. Staff status/role changes, invites, invite revoke and approval decisions are wired.
+- Auth follows the contract: password, MFA challenge, then `/me` for effective permissions.
+  Accepting an invite returns the authenticator enrollment material and recovery codes once.
+  The session token lives only in an `httpOnly` cookie and the server-only API client.
+- `/staff`, `/approvals` and `/audit` read contract-shaped pages with server-side paging.
+  Staff disable/role changes, invites, invite revoke and approval decisions are wired.
+- Phase 2: `/verification` queue and `/verification/[id]` review workspace (claim, per-document
+  approve/reject with reason codes and versions, signed file viewer), `/specialists` suspend and
+  reinstate, `/catalog` tree with append-only prices and document requirements, and dashboard
+  counts from `GET /metrics/summary`.
 - **No backend has been exercised.** Everything is tested against a local, contract-shaped
   mock. Do not claim production API verification.
-- Contract gaps still accepted by the UI: no `version`/`If-Match` for the documented 409
-  (stale writes show a reload message), no MFA reset endpoint, no invite-preview endpoint,
-  and no metrics endpoints (dashboard cards stay `—`).
+- Contract gaps accepted by the UI: no specialist directory endpoint (`/specialists` is derived
+  from the verification queue, so fully verified specialists are not listed); the queue/case
+  endpoints require `verification:view`, which Support lacks, so Support cannot reach the
+  suspension-request flow; staff disable has no re-enable endpoint; no staff search params.
 
 ## Mock sign-in (development only)
 

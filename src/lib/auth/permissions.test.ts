@@ -11,19 +11,30 @@ import {
 } from "./permissions";
 
 type Contract = {
-  components: { schemas: { Permission: { enum: string[] } } };
+  paths: Record<string, Record<string, { "x-required-permission"?: string }>>;
 };
 
+/** Every permission the contract names in x-required-permission annotations. */
 function contractPermissions() {
   const contract = JSON.parse(
     readFileSync(new URL("../../../contracts/openapi-admin.json", import.meta.url), "utf8"),
   ) as Contract;
-  return contract.components.schemas.Permission.enum;
+  const found = new Set<string>();
+  for (const operations of Object.values(contract.paths)) {
+    for (const operation of Object.values(operations)) {
+      const annotation = operation["x-required-permission"];
+      if (!annotation) continue;
+      for (const part of annotation.split(" or ")) found.add(part.trim());
+    }
+  }
+  return found;
 }
 
 describe("permission model", () => {
-  it("matches the contract permission enum exactly", () => {
-    expect([...PERMISSIONS].sort()).toEqual([...contractPermissions()].sort());
+  it("knows every permission the contract requires", () => {
+    for (const permission of contractPermissions()) {
+      expect(ALL_PERMISSIONS, `contract requires ${permission}`).toContain(permission);
+    }
   });
 
   it("keeps every role and navigation permission in the known permission set", () => {
@@ -59,8 +70,13 @@ describe("permission model", () => {
     expect(hasAnyPermission(finance, ["refund:approve", "payout:approve"])).toBe(true);
   });
 
-  it("shows the approvals screen only to second-person roles", () => {
-    expect(hasAnyPermission(ROLE_PRESETS.OPS_MANAGER.permissions, ["refund:approve", "payout:approve", "staff:manage"])).toBe(false);
-    expect(hasAnyPermission(ROLE_PRESETS.FINANCE.permissions, ["refund:approve", "payout:approve", "staff:manage"])).toBe(true);
+  it("lets Support open approvals to track its own refund requests, but not decide", () => {
+    const decide = ["refund:approve", "payout:approve", "staff:manage", "specialist:suspend"] as const;
+    expect(hasAnyPermission(ROLE_PRESETS.OPS_MANAGER.permissions, decide)).toBe(true);
+    expect(hasAnyPermission(ROLE_PRESETS.FINANCE.permissions, decide)).toBe(true);
+    expect(hasAnyPermission(ROLE_PRESETS.SUPPORT.permissions, decide)).toBe(false);
+    expect(visibleNav(ROLE_PRESETS.SUPPORT.permissions).map((item) => item.label)).toContain("Approvals");
+    expect(visibleNav(ROLE_PRESETS.VIEWER.permissions).map((item) => item.label)).not.toContain("Approvals");
+    expect([...PERMISSIONS]).toContain("specialist:suspend_request");
   });
 });

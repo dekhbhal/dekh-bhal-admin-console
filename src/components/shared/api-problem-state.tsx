@@ -11,5 +11,13 @@ export function ApiProblemState({ problem, title }: { problem: ApiProblem; title
       />
     );
   }
+  if (problem.status >= 502 && problem.status <= 504) {
+    return (
+      <ErrorState
+        title="Admin API unavailable"
+        description={`${problem.detail ?? "The admin API cannot be reached."} Nothing was changed.`}
+      />
+    );
+  }
   return <ErrorState title={title} description={problem.detail ?? problem.title} />;
 }
