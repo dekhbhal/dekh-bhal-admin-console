@@ -9,3 +9,8 @@ export function mockApiEnabled() {
 export function apiBaseUrl() {
   return (process.env.ADMIN_API_BASE_URL ?? "").replace(/\/$/, "");
 }
+
+export function requestTimeoutMs() {
+  const value = Number(process.env.ADMIN_API_TIMEOUT_MS);
+  return Number.isFinite(value) && value > 0 ? value : 30_000;
+}

@@ -1,5 +1,5 @@
 import "server-only";
-import { apiBaseUrl, mockApiEnabled } from "./config";
+import { apiBaseUrl, mockApiEnabled, requestTimeoutMs } from "./config";
 import { mockRequest } from "./mock";
 import { ApiProblem } from "./problem";
 import type {
@@ -20,8 +20,6 @@ import type {
 import type { components } from "./schema";
 
 type Schemas = components["schemas"];
-
-const REQUEST_TIMEOUT_MS = 15_000;
 
 type Query = Record<string, string | number | undefined>;
 
@@ -58,7 +56,7 @@ async function request<T>(method: string, path: string, options: RequestOptions 
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(requestTimeoutMs()),
     });
   } catch (error) {
     // Network failure or timeout: surface it as a problem so pages and actions show a state, not a crash.
